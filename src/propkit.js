@@ -66,8 +66,8 @@ export function setNeonBloom(on) {
   for (const m of neonMats) applyNeon(m)
 }
 
-// --- Labels: outlined text sprites, repainted once Fredoka has loaded --------
-export const fontReady = document.fonts?.load ? document.fonts.load('700 96px Fredoka').catch(() => null) : Promise.resolve()
+// --- Labels: outlined text sprites, repainted once the font has loaded --------
+export const fontReady = document.fonts?.load ? document.fonts.load('italic 800 96px "Barlow Condensed"').catch(() => null) : Promise.resolve()
 export function label(text, height, opts) {
   const t = paintText(text, opts)
   const tex = new CanvasTexture(t.canvas)

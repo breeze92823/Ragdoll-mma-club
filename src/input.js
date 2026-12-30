@@ -18,6 +18,7 @@ const NOTCH_PER_DELTA = [1 / 100, 1 / 3, 1]
 
 const held = new Set()
 const keyActions = new Map() // code -> fn, for one-shot keys (mode toggle, respawn...)
+let enabled = true // off during fights and menus (fight/controls.js takes over)
 let orbiting = false // right-drag fallback where pointer lock is refused
 let canvas = null
 const touch = { x: 0, z: 0, sprint: false }
@@ -25,7 +26,7 @@ const touch = { x: 0, z: 0, sprint: false }
 export const isLocked = () => !!canvas && document.pointerLockElement === canvas
 // Pointer lock can reject (sandboxed frame, post-Escape cooldown); that is not a fault.
 export function requestLock() {
-  if (!canvas || isLocked()) return
+  if (!enabled || !canvas || isLocked()) return
   const r = canvas.requestPointerLock?.()
   if (r instanceof Promise) r.catch(() => {})
 }
@@ -33,6 +34,17 @@ export function requestLock() {
 // Registers a one-shot key (fires on keydown, never on auto-repeat).
 export function onKey(code, fn) {
   keyActions.set(code, fn)
+}
+
+export function setLobbyInput(on) {
+  enabled = on
+  if (!on) {
+    held.clear()
+    orbiting = false
+    inputState.jump = false
+    if (isLocked()) document.exitPointerLock?.()
+  }
+  recomputeMove()
 }
 
 function recomputeMove() {
@@ -72,6 +84,7 @@ export function install(showMenu, canvasEl) {
       showMenu()
       return
     }
+    if (!enabled) return
     held.add(e.code)
     if (e.code === 'Space') inputState.jump = true
     keyActions.get(e.code)?.()
@@ -82,6 +95,7 @@ export function install(showMenu, canvasEl) {
     recomputeMove()
   })
   window.addEventListener('pointerdown', (e) => {
+    if (!enabled) return
     const onWorld = e.target === canvas
     if (e.button === 2 && !isLocked()) orbiting = true
     if (e.button === 0 && onWorld && e.pointerType === 'mouse') {
@@ -103,7 +117,7 @@ export function install(showMenu, canvasEl) {
   window.addEventListener(
     'wheel',
     (e) => {
-      if (e.target !== canvas) return
+      if (!enabled || e.target !== canvas) return
       e.preventDefault()
       inputState.zoom += e.deltaY * (NOTCH_PER_DELTA[e.deltaMode] ?? NOTCH_PER_DELTA[0])
     },

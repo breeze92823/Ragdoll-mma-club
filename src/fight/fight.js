@@ -1,0 +1,259 @@
+import { Vector3 } from 'three'
+import { ATTACK, DOWN, OUT, RISING } from '../shared/sim.js'
+import { BODY, CROSS, HEAD, HEAD_KICK, JAB, LEGS, TICK_RATE } from '../shared/moves.js'
+import * as audio from '../audio.js'
+import { readInput } from './controls.js'
+import { motionScale } from './camera.js'
+
+// Runs one fight on screen: takes events from the session and turns each into the full set of
+// effects (freeze, flash, sweat, sound, camera, reaction, pop-up, vibration). All of it is scaled
+// by strength, and none of it touches the rules or their timing.
+const p = new Vector3()
+const LIMB_COLORS = ['#ff6a4a', '#6aa2ff']
+const vibrate = (ms) => {
+  try {
+    if (navigator.userActivation?.hasBeenActive ?? true) navigator.vibrate?.(ms)
+  } catch {
+    // Not supported.
+  }
+}
+
+export class Fight {
+  // hooks: { onEvent(e), crowd(level), onOver(result) }
+  constructor({ session, fighters, effects, camera, hud, hooks = {}, spectator = false }) {
+    Object.assign(this, { session, fighters, effects, cam: camera, hud, hooks, spectator })
+    this.slow = 1
+    this.slowT = 0
+    this.heart = 0
+    this.over = false
+    this.koT = -1
+    this.stats = { counters: 0 }
+    for (const f of fighters) {
+      f.view = session.view(session.state, f.corner)
+      f.onStep = () => audio.play('step')
+    }
+    camera.snap()
+  }
+
+  update(realDt) {
+    // Slow motion exists only for the picture, and only once the fight is decided.
+    if (this.slowT > 0) {
+      this.slowT -= realDt
+      if (this.slowT <= 0) this.slow = 1
+    }
+    const dt = realDt * this.slow
+    const s = this.session
+    const read = this.spectator ? null : () => readInput(this.cam.angle)
+    for (const e of s.update(realDt, read)) this.on(e)
+    const [a, b] = this.fighters
+    a.setView(s.view(s.state, 0))
+    b.setView(s.view(s.state, 1))
+    a.update(dt, b)
+    b.update(dt, a)
+    for (const f of this.fighters) {
+      if (f.strikeW > 0.35) this.effects.trail(f.corner, f.fist(f.limb, p), f.strikeW, LIMB_COLORS[f.corner])
+      else this.effects.trail(f.corner, f.fist(f.limb ?? 'ArmL', p), 0)
+    }
+    this.effects.update(dt, this.cam.camera)
+    this.cam.update(realDt, a, b, s.me === 1 ? -1 : 1)
+    this.hud.update(s.state, realDt)
+    if (this.heart > 0) {
+      this.heart -= realDt
+      this.beatT = (this.beatT ?? 0) - realDt
+      if (this.beatT <= 0) {
+        this.beatT = 0.85
+        audio.play('heartbeat')
+      }
+      if (this.heart <= 0) {
+        audio.muffle(false)
+        audio.play('roar')
+        this.hooks.crowd?.(1)
+      }
+    }
+  }
+
+  panOf(i) {
+    return i === this.session.me ? -0.25 : 0.25
+  }
+
+  on(e) {
+    const { hud, effects } = this
+    const [att, def] = e.i === undefined ? [] : [this.fighters[e.i], this.fighters[1 - e.i]]
+    switch (e.k) {
+      case 'ready':
+        hud.message(`ROUND ${e.round}`, 'gold')
+        audio.say(`Round ${e.round}`)
+        audio.setTension(0)
+        break
+      case 'bell':
+        audio.play('bell')
+        hud.message('FIGHT!', 'red')
+        setTimeout(() => hud.message(''), 650)
+        this.hooks.crowd?.(0.5)
+        break
+      case 'tenSeconds':
+        audio.play('clapper')
+        audio.setTension(1)
+        break
+      case 'swing':
+        audio.play(e.m === JAB || e.m === CROSS ? 'swish' : 'swishHeavy', { pan: this.panOf(e.i), rate: e.m === CROSS ? 0.85 : 1 })
+        break
+      case 'hit':
+        this.hit(e, att, def)
+        break
+      case 'blocked': {
+        const power = e.m === HEAD_KICK ? 0.7 : e.m === JAB ? 0.2 : 0.45
+        att.connect(e.m, def)
+        att.fist(att.limb ?? 'ArmL', p)
+        def.react({ ...e, zone: HEAD, power }, true)
+        att.freeze = def.freeze = 0.03
+        audio.play('block', { gain: 0.6 + power * 0.6, rate: 1.15 - power * 0.3, pan: this.panOf(1 - e.i) })
+        effects.sparks(p, '#cfd6e6', 5 + 8 * power, 2.2, 0.035, 0.25)
+        this.cam.punch(att.fx, att.fz, power * 0.3)
+        break
+      }
+      case 'perfect': {
+        // here e.i is the defender
+        const d = this.fighters[e.i]
+        d.fist('ArmL', p)
+        this.fighters[1 - e.i].kick('bodyX', -9)
+        d.freeze = this.fighters[1 - e.i].freeze = 0.09
+        audio.play('perfect')
+        audio.play('block')
+        effects.flash(p, 1.2, '#8beaff', 0.2)
+        effects.ring(p, 1.1, '#8beaff', 0.35)
+        effects.sparks(p, '#8beaff', 22, 4.5, 0.045, 0.4)
+        hud.pop(e.i, 'PERFECT BLOCK!', 'perfect')
+        if (e.i === this.session.me) vibrate(25)
+        this.hooks.crowd?.(0.7)
+        break
+      }
+      case 'guardBreak':
+        att.fist(att.limb ?? 'ArmR', p)
+        def.react({ ...e, zone: HEAD, power: 0.9 }, false)
+        att.freeze = def.freeze = 0.1
+        audio.play('guardBreak')
+        effects.flash(p, 1.3, '#ffb3a0', 0.18)
+        effects.sparks(p, '#ffd9c9', 30, 5, 0.05, 0.45)
+        this.cam.punch(att.fx, att.fz, 0.9)
+        hud.pop(e.i, 'GUARD BREAK!', 'break')
+        break
+      case 'knockdown': {
+        const d = this.fighters[e.i]
+        d.fall?.(e, 0.62)
+        audio.play('ooh')
+        audio.play('slam', { delay: 0.32 })
+        hud.pop(1 - e.i, 'KNOCKDOWN!', 'counter')
+        this.hooks.crowd?.(1)
+        audio.duck(3, 0.35)
+        this.cam.shake(0.05, 0.3)
+        break
+      }
+      case 'count':
+        if (e.n < 10) {
+          hud.message(String(e.n), 'gold')
+          audio.play('tick', { gain: 2, rate: 0.6 })
+          audio.say(String(e.n), { rate: 1.25, pitch: 0.8 })
+        }
+        break
+      case 'getUp':
+        this.fighters[e.i].stand?.()
+        hud.message('')
+        audio.play('cheer')
+        if (e.revive) this.resume()
+        break
+      case 'roundEnd':
+        audio.play('bell')
+        audio.play('cheer', { gain: 0.7 })
+        audio.setTension(0)
+        hud.message(`END OF ROUND ${e.round}`)
+        this.hooks.crowd?.(0.3)
+        break
+      case 'reset':
+        this.fighters[e.i].override = null
+        break
+      case 'finish':
+        this.finish(e)
+        break
+      case 'over':
+        this.over = true
+        if (e.method === 'KO' && this.koT < 0) this.koT = 0
+        break
+    }
+    this.hooks.onEvent?.(e)
+  }
+
+  hit(e, att, def) {
+    const { hud, effects, cam } = this
+    const heavy = e.m !== JAB
+    const power = Math.min(1.5, (e.dmg / 6.5) * (e.counter ? 1.05 : 1) + 0.12)
+    e.power = power
+    att.connect(e.m, def)
+    def.point(e.zone, p)
+    p.x += (att.x + att.fx * att.lunge - p.x) * 0.22
+    p.z += (att.z + att.fz * att.lunge - p.z) * 0.22
+    if (e.zone === HEAD) p.y += 0.05
+
+    // Freeze both fighters for 40 to 120 ms; the rules keep running underneath.
+    att.freeze = def.freeze = Math.min(0.12, 0.04 + 0.07 * power)
+    def.react(e, false)
+    def.bruise(e.zone, this.session.state.f[def.corner].hp[e.zone])
+
+    const pan = this.panOf(def.corner)
+    if (e.m >= HEAD_KICK) audio.play('kick', { gain: 0.6 + power * 0.4, pan })
+    else audio.play(heavy ? 'gloveHeavy' : 'gloveLight', { gain: 0.65 + power * 0.4, pan })
+    if (e.zone !== HEAD || heavy) audio.play('body', { gain: 0.35 + power * 0.5, rate: e.zone === HEAD ? 1.25 : 0.95, pan })
+    if (e.counter) audio.play('counter', { pan })
+    if (power > 0.95) audio.play('ooh', { gain: Math.min(1, power - 0.2) })
+
+    effects.flash(p, 0.75 + power * 0.8, e.counter ? '#ffb06a' : '#fff4dc', 0.06 + power * 0.03)
+    effects.sweat(p, e.nx, e.nz, power, e.zone === LEGS ? 0.4 : 1)
+    if (e.counter || power > 0.85) effects.ring(p, 0.8 + power * 0.7, e.counter ? '#ff8a3c' : '#ffffff', 0.28)
+    if (e.counter) effects.sparks(p, '#ffb347', 18, 5, 0.05, 0.4)
+
+    cam.punch(e.nx, e.nz, power)
+    if (def.corner === this.session.me && !this.spectator) vibrate(Math.round(18 + 45 * power))
+    else if (att.corner === this.session.me && heavy && !this.spectator) vibrate(12)
+
+    hud.hits(e.i, e.combo)
+    if (e.counter) hud.pop(e.i, 'COUNTER!', 'counter')
+    if (e.rocked) {
+      hud.pop(def.corner, 'ROCKED!', 'rocked')
+      audio.play('rocked')
+    }
+    this.hooks.crowd?.(0.45 + power * 0.4)
+  }
+
+  // The knockout: long freeze, slow motion, the world goes quiet, then the crowd erupts.
+  finish(e) {
+    const def = this.fighters[1 - e.i]
+    const att = this.fighters[e.i]
+    def.point(e.zone, p)
+    att.freeze = def.freeze = 0.42
+    this.koT = 0
+    audio.play('knockout')
+    audio.music(null, 0.5)
+    audio.muffle(true)
+    this.heart = 2.6
+    this.beatT = 0.35
+    this.effects.flash(p, 2.6, '#ffffff', 0.35)
+    this.effects.ring(p, 2.4, '#ffffff', 0.7)
+    this.effects.sparks(p, '#ffe2a8', 60, 7, 0.06, 0.9)
+    this.effects.sweat(p, e.nx, e.nz, 1.5)
+    this.cam.punch(e.nx, e.nz, 1.4)
+    vibrate([60, 40, 120])
+    this.slow = motionScale() < 1 ? 0.6 : 0.22
+    this.slowT = 2.2
+    def.fall?.(e, 1)
+  }
+  resume() {
+    this.over = false
+    this.koT = -1
+    this.slow = 1
+    this.slowT = 0
+    this.heart = 0
+    audio.muffle(false)
+    audio.music('fight')
+  }
+}
+export { ATTACK, DOWN, OUT, RISING, BODY, TICK_RATE }

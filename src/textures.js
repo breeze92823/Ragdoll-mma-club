@@ -191,7 +191,7 @@ export function paintFade(color = '#ffffff', h = 128) {
 // Outlined game-sign text on a transparent canvas, sized to fit. `draw` can be
 // called again once the web font has loaded (the canvas is repainted in place).
 // '\n' splits lines; `colors` gives each line its own colour (else `color`).
-export function paintText(text, { color = '#ffffff', colors = null, outline = '#0b1a3a', font = '700 96px Fredoka, "Arial Black", sans-serif', pad = 24, bg = null, outlineWidth = 14 } = {}) {
+export function paintText(text, { color = '#ffffff', colors = null, outline = '#0b1a3a', font = 'italic 800 96px "Barlow Condensed", "Arial Narrow", Impact, sans-serif', pad = 24, bg = null, outlineWidth = 14 } = {}) {
   const c = document.createElement('canvas')
   const lines = String(text).split('\n')
   const draw = () => {
@@ -236,6 +236,29 @@ export function paintSoftDot(size = 64) {
   g.addColorStop(1, 'rgba(255,255,255,0)')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, size, size)
+  return c
+}
+
+// Comic impact star: uneven spikes round a small hot core.
+export function paintImpact(size = 256, spikes = 13, seed = 21) {
+  const rand = mulberry32(seed)
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const ctx = c.getContext('2d')
+  const m = size / 2
+  const g = ctx.createRadialGradient(m, m, 0, m, m, m)
+  g.addColorStop(0, 'rgba(255,255,255,1)')
+  g.addColorStop(0.35, 'rgba(255,255,255,0.9)')
+  g.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = g
+  ctx.beginPath()
+  for (let i = 0; i < spikes * 2; i++) {
+    const a = (i / (spikes * 2)) * Math.PI * 2
+    const r = i % 2 ? m * (0.14 + rand() * 0.05) : m * (0.55 + rand() * 0.45)
+    ctx.lineTo(m + Math.cos(a) * r, m + Math.sin(a) * r)
+  }
+  ctx.closePath()
+  ctx.fill()
   return c
 }
 

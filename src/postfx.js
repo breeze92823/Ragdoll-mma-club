@@ -14,6 +14,7 @@ import { BLOOM } from './config.js'
 export function createPostFx(renderer, scene, camera) {
   let composer = null
   let bloom = null
+  let renderPass = null
   let enabled = false
   const size = new Vector2()
 
@@ -22,7 +23,8 @@ export function createPostFx(renderer, scene, camera) {
     renderer.getSize(size)
     const target = new WebGLRenderTarget(size.x, size.y, { type: HalfFloatType, samples })
     composer = new EffectComposer(renderer, target)
-    composer.addPass(new RenderPass(scene, camera))
+    renderPass = new RenderPass(scene, camera)
+    composer.addPass(renderPass)
     bloom = new UnrealBloomPass(new Vector2(size.x, size.y), BLOOM.strength, BLOOM.radius, BLOOM.threshold)
     composer.addPass(bloom)
     composer.addPass(new OutputPass())
@@ -44,6 +46,10 @@ export function createPostFx(renderer, scene, camera) {
         return
       }
       build(preset.antialias ? 4 : 0)
+    },
+    setScene(next) {
+      scene = next
+      if (renderPass) renderPass.scene = next
     },
     setSize(w, h) {
       if (!composer) return

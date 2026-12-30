@@ -5,7 +5,7 @@
   inset: 0;
   z-index: 10;
   pointer-events: none;
-  font-family: 'Fredoka', system-ui, sans-serif;
+  font-family: var(--font);
   --pad: clamp(12px, 3vmin, 24px);
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
