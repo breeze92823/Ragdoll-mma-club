@@ -1,4 +1,4 @@
-import { buildDefaultCharacter } from './avatar/character.js'
+import { buildDefaultCharacter, disposeCharacter } from './avatar/character.js'
 import { buildAvatar, myLook } from './avatar/build.js'
 import { walkOf } from './avatar/clips.js'
 import * as audio from './audio.js'
@@ -115,7 +115,7 @@ export function createGame(stage) {
     async refreshAvatar() {
       const mine = (this.avatarLoad = (this.avatarLoad ?? 0) + 1)
       const root = await buildAvatar(myLook())
-      if (mine !== this.avatarLoad) return root.userData.dress?.dispose?.() // a newer change won
+      if (mine !== this.avatarLoad) return disposeCharacter(root) // a newer change won
       lobby.setAvatar(root)
       worn[0] = worn[1] = ''
     },

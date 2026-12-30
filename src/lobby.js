@@ -3,6 +3,7 @@ import { SPAWN, SPAWN_FACING } from './config.js'
 import * as audio from './audio.js'
 import { BAGS, RING, SCREEN, buildGym } from './gym.js'
 import { createLighting } from './lighting.js'
+import { disposeCharacter } from './avatar/character.js'
 import { disposeAnimator, makeAnimator } from './avatar/animator.js'
 import { inputState, onKey, setLobbyInput } from './input.js'
 import { createPlayerBody, interpolate, player, resetPlayer, respawn } from './player.js'
@@ -44,7 +45,7 @@ export class Lobby {
   setAvatar(root) {
     if (this.avatar) {
       this.group.remove(this.avatar)
-      this.avatar.userData.dress?.dispose?.()
+      disposeCharacter(this.avatar)
     }
     disposeAnimator(this.animator)
     this.avatar = root

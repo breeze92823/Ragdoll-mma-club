@@ -120,6 +120,7 @@ function paintSkin(L) {
   }
   const tex = new CanvasTexture(c)
   tex.flipY = false
+  tex.userData.shared = true
   tex.colorSpace = SRGBColorSpace
   tex.magFilter = NearestFilter
   tex.minFilter = NearestMipmapLinearFilter

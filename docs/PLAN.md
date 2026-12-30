@@ -1,6 +1,6 @@
 # Ragdoll MMA Club: design and technical plan
 
-Written in Phase 0 (2026-12-30). `GAME_BUILD_PROMPT.md` in the parent folder holds the full brief and wins over this file. Numbers here are starting values to be tuned by play, not promises.
+Written in Phase 0 (2026-12-30) and kept as the record of the original plan. Where the build differs, `CLAUDE.md` and the code are right: the shared rules live in `src/shared/`, bot fights are checked by replaying the player's inputs, and the numbers below were rebalanced. Results are in `FINAL_REPORT.md`. `GAME_BUILD_PROMPT.md` in the parent folder holds the full brief and wins over this file. Numbers here are starting values to be tuned by play, not promises.
 
 ## 1. The game in one paragraph
 Two fighters, one cage, 3 rounds of 60 seconds. Timing beats mashing: strikes cost stamina, blocks and counters are rewarded, and a knockout sends a full ragdoll flying. Players share a 16-person gym lobby, fight each other in the same room, and fight honest, clearly labelled bots when alone or offline. Everything is bought with Cash earned by fighting; nothing costs Gems.

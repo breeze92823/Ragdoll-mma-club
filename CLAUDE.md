@@ -7,8 +7,8 @@ Browser fighting game: two fighters, one cage, ragdoll knockouts, online or agai
 - Backend: `C:\ThreeJS\Ragdoll-mma-club\Ragdoll-mma-club-backend` (Colyseus + MongoDB, see its CLAUDE.md). The frontend does not connect to it yet: `net.js` arrives in Phase 8.
 - Both are separate git repositories. **Pushing `main` or `dev` deploys**, so never push without asking.
 
-## Current state: end of Phase 0
-A clean base: the player's Bloxity avatar walks around a placeholder gym hall. There is no fighting, HUD, audio or networking yet. Phase 1 (fight feel) is next.
+## Current state
+All phases of the brief are built. What was tested, what was not, and what the owner still has to set up is in `docs/FINAL_REPORT.md`.
 
 ## Rules that are easy to break
 - No Gems or Robux anywhere: everything costs Cash (`$`).
@@ -17,6 +17,8 @@ A clean base: the player's Bloxity avatar walks around a placeholder gym hall. T
 - The server decides hits, damage, results, Cash, XP and unlocks.
 - The game must run without the SDK or the server; no SDK call may throw.
 - Never bind P (Bloxity's pause menu) or Ctrl combinations (Ctrl+W closes the tab). Escape opens the portal menu.
+- Online, upgrades are worth at most 10%. Bot fights never count on leaderboards.
+- Leaderboard, ribbon, knob and video item ids are permanent once deployed.
 
 ## Stack and commands
 Vanilla Three.js + Vite + Rapier (`@dimforge/rapier3d-compat`, wasm inlined; `main.js` awaits its init at top level, hence `build.target: 'es2022'`). No React, no other engine.
@@ -25,17 +27,19 @@ Vanilla Three.js + Vite + Rapier (`@dimforge/rapier3d-compat`, wasm inlined; `ma
 - Deploy: `.github/workflows/deploy.yml` uploads `dist/` to Bloxity Hosting (main = prod, dev = dev channel).
 
 ## Files (`src/`)
-- `config.js`: every tunable. Identity (`GAME_SLUG` = `ragdoll-mma-club`, must match the game registered on Bloxity), `GYM`, `SPAWN`, `PHYSICS`, `PLAYER_DIMS`, `LIGHT`, `GRAPHICS_PRESETS`, `BLOOM`, `NEON`, `TOUCH`, `CAMERA`, `SETTINGS`, and the rig (`RIG*`, `PROPORTIONS`, `ANIM`).
-- `main.js`: boot order = Bloxity SDK -> renderer -> Rapier -> gym hall, lighting, player body -> avatar (async, swaps in when ready) -> loop. `__game` (dev only) exposes `player`, `scene`, `renderer`, `camera`, `postfx`, `bodies`, `toggleMode`, `teleport(x, y, z, facing)`.
-- `gym.js`: `buildGym(scene)`, the placeholder hall (floor, walls, red and blue light strips) baked to one mesh per material, plus box colliders. Red corner at -X, blue at +X.
-- `lighting.js`: fill light, image-based environment, a shadowed key light that follows the player, red and blue end lights.
-- `bloxity.js`: the only file that calls the Bloxity SDK. Init, loading steps, auth (user/guest), settings, avatar and proportion events, `respawn_request`, reserved areas, and matchmaker helpers for the future net layer (`resolveServerEndpoint`, `locateRoom`, `updateRoom`).
-- **Player**: `player.js` kinematic capsule + Rapier `KinematicCharacterController`, own gravity and jump (coyote time + buffer). `player.position` is the feet; `player.renderPosition` is interpolated for drawing. `camera.js` third-person chase cam and first person; `modes.js` switches between them (V). `input.js` feeds `inputState`; `touch.js` + `touch.css` are the touch controls.
-- `avatar/`: `character.js` (player.glb or a procedural fallback), `loader.js` (Bloxity cosmetics + proportions from the CDN, `cdn.js`), `rig.js` + `animator.js` (procedural poses; tunables in `ANIM`).
-- `physics.js`: Rapier world, fixed 60 Hz step with an accumulator; meshes bound with `bindMesh`/`addDynamic` are interpolated. Static geometry uses `addFixed`. `segmentClear` is the camera's ray against static colliders.
-- `postfx.js`: bloom, High/Ultra presets only. `propkit.js`: `std`, `glow`, `neon`, `put`, `solidBox`, `label`. `bake.js`: merges a group's static meshes to one mesh per material. `textures.js`: noise, normal maps and canvas painters.
-- Lobby controls for now: WASD/arrows, Shift sprint, Space jump, mouse look, wheel zoom, V mode, R respawn. Fight controls (section 4 of the brief) replace several of these in Phase 1.
-- Graphics: `graphicsPreset(name)` resolves the preset. On coarse pointers every preset is capped by `MOBILE_GRAPHICS_CAP` (no bloom), because the SDK sends `High` itself.
+- `shared/`: **the rules both sides must agree on**, plain JavaScript: `moves.js` (combat numbers), `sim.js` (one fight, `step`), `bot.js`, `ladder.js` (career fighters), `economy.js` (Cash, XP, shop, crates, pass, dailies), `replay.js` (server check of bot fights), `pack.js` (snapshots). After any change run `npm run sync`: it copies the folder to the backend and stamps `version.js`. `sim.js` and `bot.js` may only use + - * / and sqrt/min/max/floor/abs, because browsers and Node must agree to the last bit (a test checks this).
+- `main.js` boot and settings, `governor.js` automatic quality, `game.js` title -> lobby -> arena, `show.js` one whole match (walkouts, tape, face-off, fight, replay, winner), `store.js` the player's profile (server answers, or local rules when offline).
+- `fight/`: `fight.js` turns events into effects, `fighter.js` animation (pose -> springs -> IK), `poses.js`, `ragdoll.js`, `gear.js`, `cast.js` (painted bot fighters), `referee.js`, `impact.js` (particles), `camera.js`, `controls.js`, `session.js` (offline fight), `replay.js` (knockout recording).
+- `arena/`: `arena.js` cage, lights, screens; `crowd.js` GPU-animated crowd. `gym.js` + `lobby.js`: the lobby.
+- `net/`: `net.js` connection, `onlineSession.js` prediction, `remotePlayers.js`. `online.js`: matchmaking, challenges, rematch, spectating. `platform.js`: emotes, chat, ads, death screen, videos, events.
+- `bloxity.js` and `bloxityRewards.js` are the only files that call the SDK. Nothing in them may throw.
+- `audio.js`: every sound and all music are synthesised there. `ui/`: DOM interface; `layout.js` turns Bloxity's reserved areas into CSS variables.
+- CSS class names are global: check `ui/ui.css` before adding a short one.
+
+## Trying things locally
+- `npm test` here and in the backend. `node test/players.mjs 3 150 60` in the backend adds scripted opponents (count, ping, seconds).
+- Everything Bloxity: start the backend with the environment shown in its `test/mockBloxity.mjs`, then open `http://localhost:5174/?mock=Name`.
+- In development `window.__game` has tools (`dev.js`): `sheet`, `film`, `strikes`, `perf`, `view`, `puppet`. Animation stops while the page is hidden; step it by hand with `__game.step(seconds)`.
 
 ## Mobile & responsive (required for every change)
 The game must play on phones and tablets (portrait and landscape) as well as desktop. Treat a feature as unfinished until it works on touch and on a small screen.

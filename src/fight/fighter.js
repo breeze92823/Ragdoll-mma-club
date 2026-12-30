@@ -1,5 +1,6 @@
 import { Group, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, Vector3 } from 'three'
 import { BONE_NAMES, PoseBuffer, PlayerRig } from '../avatar/rig.js'
+import { disposeCharacter } from '../avatar/character.js'
 import { makeAnimator } from '../avatar/animator.js'
 import { ATTACK, BLOCK, DOWN, HURT, OUT, RISING } from '../shared/sim.js'
 import { BODY, HEAD, LEGS, MOVES } from '../shared/moves.js'
@@ -67,9 +68,11 @@ export class Fighter {
 
   // root: a dressed character in its bind pose (avatar/character.js).
   setCharacter(root, colors) {
-    this.root?.userData.dress?.dispose?.()
+    const old = this.root
     this.gear?.dispose()
+    for (const b of this.bruises ?? []) b.mesh.material.dispose()
     this.group.clear()
+    if (old !== root) disposeCharacter(old)
     this.root = root
     root.rotation.set(0, 0, 0)
     root.position.set(0, 0, 0)

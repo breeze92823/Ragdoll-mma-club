@@ -1,5 +1,6 @@
 import { Group } from 'three'
 import { buildAvatar, unpackLook } from '../avatar/build.js'
+import { disposeCharacter } from '../avatar/character.js'
 import { disposeAnimator, makeAnimator } from '../avatar/animator.js'
 import { EmotePlayer, applyClip, walkOf } from '../avatar/clips.js'
 import { label } from '../propkit.js'
@@ -58,10 +59,10 @@ export class RemotePlayers {
     const look = unpackLook(v.p.avatar)
     const root = await buildAvatar(look || v.p.outfit ? { ...look, outfit: v.p.outfit } : null)
     const walk = await walkOf(look)
-    if (mine !== v.version || !this.all.has(v.id)) return root.userData.dress?.dispose?.()
+    if (mine !== v.version || !this.all.has(v.id)) return disposeCharacter(root)
     if (v.root) {
       v.group.remove(v.root)
-      v.root.userData.dress?.dispose?.()
+      disposeCharacter(v.root)
     }
     disposeAnimator(v.animator)
     const { x, y, z } = v.group.position
@@ -80,7 +81,7 @@ export class RemotePlayers {
     if (!v) return
     this.all.delete(id)
     this.scene.remove(v.group)
-    v.root?.userData.dress?.dispose?.()
+    disposeCharacter(v.root)
     v.tag?.material.map.dispose()
     v.tag?.material.dispose()
   }

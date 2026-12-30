@@ -348,9 +348,9 @@ export function createArena(renderer) {
   const MOODS = {
     title: { key: 260, hemi: 0.35, beam: 0.085, ring: 1, sweep: 1.7, front: 0.5 },
     walkout: { key: 60, hemi: 0.4, beam: 0.09, ring: 0.6, sweep: 1.5, front: 1.0 },
-    fight: { key: 400, hemi: 0.6, beam: 0.03, ring: 1, sweep: 0.8, front: 0.85 },
+    fight: { key: 320, hemi: 0.55, beam: 0.025, ring: 1, sweep: 0.8, front: 0.7 },
     ko: { key: 330, hemi: 0.3, beam: 0.03, ring: 0.5, sweep: 0.3, front: 0.8 },
-    win: { key: 460, hemi: 0.6, beam: 0.09, ring: 1, sweep: 2, front: 1 },
+    win: { key: 340, hemi: 0.55, beam: 0.09, ring: 1, sweep: 2, front: 1 },
   }
   let mood = { ...MOODS.title }
   let goal = MOODS.title

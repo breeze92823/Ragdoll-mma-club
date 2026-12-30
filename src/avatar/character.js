@@ -152,6 +152,9 @@ export async function loadBaseCharacter() {
       root.nodes[o.name] = o
       root.bind[o.name] = o.quaternion.clone()
     })
+    // The file's own material is shared by every clone.
+    root.userData.stockMaterials = new Set()
+    root.traverse((o) => o.isMesh && root.userData.stockMaterials.add(o.material))
     root.scale.setScalar(PLAYER_DIMS.height / RIG_HEIGHT)
     return root
   } catch (err) {
@@ -159,4 +162,20 @@ export async function loadBaseCharacter() {
     console.warn('[defaultCharacter] player.glb failed to load, using procedural character', err)
     return buildDefaultCharacter()
   }
+}
+
+// Frees what belongs to one character only: its skeleton data, materials and own textures. The rig's
+// geometry and the painted skins of the cast are shared and stay.
+export function disposeCharacter(root) {
+  if (!root) return
+  root.userData.dress?.dispose?.()
+  root.traverse((o) => {
+    o.skeleton?.dispose()
+    if (!o.isMesh || o.userData.platformOutfit) return
+    for (const m of [o.material].flat()) {
+      if (!m || root.userData.stockMaterials?.has(m)) continue
+      if (m.map && !m.map.userData.shared) m.map.dispose()
+      m.dispose()
+    }
+  })
 }
