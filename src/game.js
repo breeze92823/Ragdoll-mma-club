@@ -13,6 +13,8 @@ import { DEFAULT_GEAR } from './fight/gear.js'
 import { setFightControls } from './fight/controls.js'
 import { Hud } from './ui/hud.js'
 import { button, el } from './ui/dom.js'
+import { createFightTouch } from './ui/fightTouch.js'
+import { installLayout, layout, onLayout } from './ui/layout.js'
 import './ui/ui.css'
 
 // Phase 1 loop: fight the bot, see the result, fight again.
@@ -20,6 +22,8 @@ export function createGame(stage) {
   const ui = el('div')
   ui.id = 'ui'
   document.body.append(ui)
+  installLayout()
+  const touchUi = createFightTouch(ui)
   const hud = new Hud(ui)
   const arena = createArena(stage.renderer)
   const cam = new FightCamera(stage.camera)
@@ -29,6 +33,18 @@ export function createGame(stage) {
   fighters[1].setCharacter(buildDefaultCharacter(), DEFAULT_GEAR.blue)
   const referee = new Referee(arena.scene)
   referee.setCharacter(buildDefaultCharacter(), null)
+  // Keep both fighters inside what the HUD, Bloxity's bars and the thumbs leave free.
+  const frame = () => {
+    const touching = document.body.classList.contains('touch-ui')
+    if (layout.portrait) {
+      cam.safe.top = (layout.topAll + 112) / layout.h
+      cam.safe.bottom = (touching ? Math.min(0.34, 190 / layout.h) : 0.04)
+    } else {
+      cam.safe.top = 0.02
+      cam.safe.bottom = layout.compact ? 0.2 : 0.1
+    }
+  }
+  onLayout(frame)
   let fight = null
   let n = 0
   stage.setScene(arena.scene)
@@ -47,6 +63,7 @@ export function createGame(stage) {
     arena.mood('fight')
     arena.screen(['YOU', 'VS', foe.name.toUpperCase()])
     setFightControls(true)
+    touchUi.show(true)
     audio.music('fight')
     audio.crowdLevel(0.5)
   }
@@ -68,6 +85,7 @@ export function createGame(stage) {
       arena.update(dt, stage.camera)
       if (fight?.over && fight.heart <= 0 && !ui.querySelector('.again')) {
         setFightControls(false)
+        touchUi.show(false)
         const b = button('Next fight', 'gold big again', () => start())
         b.style.cssText = 'position:absolute;left:50%;top:45%;transform:translate(-50%,-50%)'
         ui.append(b)

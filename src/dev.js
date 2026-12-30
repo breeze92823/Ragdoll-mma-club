@@ -27,6 +27,14 @@ export function installDev(hooks) {
       return s.state
     },
     think,
+    sim,
+    // The opponent stands still; the player keeps the real controls.
+    stillFoe() {
+      game.fight.session.tick = function (input, ev) {
+        this.remember(this.state)
+        ev.push(...sim.step(this.state, input, sim.NO_INPUT))
+      }
+    },
     stop: () => renderer.setAnimationLoop(null),
     go: () => renderer.setAnimationLoop(hooks.loop),
     step(seconds, dt = 1 / 60) {

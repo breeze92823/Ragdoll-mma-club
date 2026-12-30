@@ -292,7 +292,7 @@ export function play(name, { gain = 1, rate = 1, pan = 0, delay = 0 } = {}) {
   const spec = SOUNDS[name]
   const now = ctx.currentTime
   // The same sound twice within 25 ms is one sound; quiet sounds give way when it gets busy.
-  if (now - (lastPlayed.get(name) ?? -1) < 0.025 || (active >= MAX_VOICES && spec[1] * gain < 0.7)) return
+  if (now - (lastPlayed.get(name) ?? -1) < 0.025 || (active >= MAX_VOICES && (spec[1] * gain < 0.7 || active >= MAX_VOICES + 10))) return
   lastPlayed.set(name, now)
   const src = ctx.createBufferSource()
   src.buffer = buffer(name)

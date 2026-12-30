@@ -3,6 +3,7 @@ import { CAMERA, graphicsPreset, RENDER } from './config.js'
 import * as bloxity from './bloxity.js'
 import * as audio from './audio.js'
 import { install as installInput } from './input.js'
+import { watchTouch } from './touch.js'
 import { installFightControls } from './fight/controls.js'
 import { createPostFx } from './postfx.js'
 import { setNeonBloom } from './propkit.js'
@@ -48,6 +49,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, preset.dpr))
 document.body.appendChild(renderer.domElement)
 installInput(() => bloxity.showMenu(), renderer.domElement) // Esc opens the portal menu
 installFightControls(renderer.domElement)
+watchTouch()
 
 const camera = new PerspectiveCamera(CAMERA.fov, 1, CAMERA.near, CAMERA.far)
 postfx = createPostFx(renderer, new Scene(), camera)

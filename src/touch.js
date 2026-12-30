@@ -142,6 +142,19 @@ function installLook(zone) {
 }
 
 // actions: { mode, respawn } callbacks (the menu is Boxity's toolbar).
+// Which controls are on screen follows whatever the player last used, in every mode.
+export function watchTouch() {
+  setVisible(COARSE_POINTER)
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (isFinger(e)) setVisible(true)
+      else if (e.pointerType === 'mouse') setVisible(false)
+    },
+    { capture: true },
+  )
+}
+
 export function installTouch(actions) {
   const root = el('div', 'touch-root')
   const left = el('div', 'touch-zone touch-left')
@@ -171,14 +184,4 @@ export function installTouch(actions) {
   root.append(left, right, top, cluster)
   document.body.appendChild(root)
 
-  setVisible(COARSE_POINTER)
-  // Whatever the player last used decides which controls are on screen.
-  window.addEventListener(
-    'pointerdown',
-    (e) => {
-      if (isFinger(e)) setVisible(true)
-      else if (e.pointerType === 'mouse') setVisible(false)
-    },
-    { capture: true },
-  )
 }

@@ -11,6 +11,7 @@
   --safe-l: env(safe-area-inset-left, 0px);
   /* Bloxity's own toolbar and chat, measured at run time (ui/layout.js). */
   --top: 60px;
+  --b: clamp(50px, 14.5vmin, 84px); /* size of a fight button */
   --font: 'Barlow Condensed', 'Arial Narrow', Impact, sans-serif;
 }
 #ui { position: fixed; inset: 0; z-index: 20; pointer-events: none; font-family: var(--font); color: #fff; font-weight: 800; font-style: italic; overflow: hidden; }
@@ -95,3 +96,49 @@
   .pop.go { animation: fadepop 0.85s both; }
   @keyframes fadepop { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
 }
+
+/* --- Touch controls in a fight ----------------------------------------------------------------- */
+.ft { position: absolute; inset: 0; display: none; }
+.touch-ui .ft { display: block; }
+.ft * { touch-action: none; -webkit-tap-highlight-color: transparent; }
+.ft-zone { position: absolute; left: 0; bottom: 0; width: 46%; height: 62%; pointer-events: auto; }
+.ft-joy { --s: clamp(104px, 30vmin, 150px); position: absolute; left: calc(var(--safe-l) + 20px + var(--s) / 2); top: calc(100% - var(--safe-b) - 20px - var(--s) / 2); width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.4); background: rgba(10, 11, 16, 0.35); opacity: 0.7; }
+.ft-joy.on { opacity: 1; }
+.ft-joy i { position: absolute; inset: 28%; border-radius: 50%; background: rgba(255, 255, 255, 0.85); }
+.ft-pad { --g: 8px; position: absolute; right: calc(var(--safe-r) + 12px); bottom: calc(var(--safe-b) + 12px); display: grid; grid-template-columns: repeat(6, calc(var(--b) * 0.62)); grid-auto-rows: var(--b); gap: var(--g) 4px; }
+.ft-btn { pointer-events: auto; min-width: 44px; min-height: 44px; border: 0; padding: 0; color: #fff; font: italic 800 clamp(13px, 3.6vmin, 19px)/0.95 var(--font); background: rgba(14, 15, 21, 0.72); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35); clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); transition: transform 0.06s; }
+.ft-btn.hk, .ft-btn.bk, .ft-btn.lk { grid-column: span 2; }
+.ft-btn.block { grid-column: span 2; grid-row: 2; background: rgba(37, 99, 255, 0.6); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ft-btn.block small { font-size: 0.75em; color: #cfe0ff; }
+.ft-btn.jab, .ft-btn.cross { grid-column: span 2; font-size: clamp(16px, 4.8vmin, 26px); background: rgba(228, 20, 29, 0.72); }
+.ft-btn.cross { background: rgba(246, 158, 25, 0.78); }
+.ft-btn.on { transform: scale(0.92); filter: brightness(1.5); }
+
+/* Landscape phone: compact HUD in the gap between the thumbs. */
+.compact .hud-bar { width: min(980px, calc(100% - 24px)); bottom: calc(var(--safe-b) + 8px); }
+.touch-ui.compact .hud-bar { left: calc(var(--safe-l) + 33vmin + 34px); right: calc(var(--safe-r) + var(--b) * 3.72 + 46px); width: auto; transform: none; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.touch-ui.compact .hud-mid { grid-column: 1 / -1; grid-row: 1; }
+.touch-ui.compact .nm { font-size: 14px; max-height: 32px; }
+.touch-ui.compact .clock b { font-size: 21px; }
+.compact .sil { width: 28px; height: 42px; padding: 2px; }
+.compact .sta { height: 14px; }
+.compact .zone { height: 14px; margin-bottom: 3px; }
+.compact .zone b { font-size: 12px; width: 32px; }
+.compact .big-msg { font-size: 46px; top: calc(var(--top) + 2px); }
+.compact .tap { top: calc(var(--top) + 4px); }
+
+/* Portrait: HUD under Bloxity's area, fight in the middle, controls at the bottom. */
+.portrait .hud-bar { top: calc(var(--top-all) + 6px); bottom: auto; width: calc(100% - 16px); grid-template-columns: 1fr 1fr; gap: 6px 8px; }
+.portrait .hud-mid { grid-column: 1 / -1; grid-row: 1; }
+.portrait .sil { width: 32px; height: 48px; }
+.portrait .sta { height: 16px; }
+.portrait .big-msg { top: calc(var(--top-all) + 124px); font-size: clamp(44px, 15vw, 84px); }
+.portrait .tap { top: calc(var(--top-all) + 128px); }
+.portrait .net-note { top: calc(var(--top-all) + 112px); }
+.portrait .pops, .portrait .combo { top: calc(var(--top-all) + 122px); }
+.portrait .combo { margin-top: 32px; }
+.portrait { --b: clamp(50px, 15.5vw, 74px); }
+.pops.l { top: max(34%, calc(var(--left-top) + 6px)); }
+.combo.l { top: calc(max(34%, var(--left-top) + 6px) + clamp(26px, 4.4vw, 58px)); }
+.portrait .pops.l { top: calc(var(--top-all) + 122px); }
+.portrait .combo.l { top: calc(var(--top-all) + 122px); }

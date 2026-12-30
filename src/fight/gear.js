@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, Matrix4, Quaternion } from 'three'
+import { BoxGeometry, BufferAttribute, Color, Mesh, MeshStandardMaterial, Matrix4, Quaternion } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
@@ -9,17 +9,30 @@ const box = (w, h, d, r, x, y, z, rz = 0) => {
   if (rz) g.rotateZ(rz)
   return g.translate(x, y, z)
 }
+// Each piece is one mesh with a colour slot per vertex, so a whole fighter's kit is five draw calls.
+const slot = (geo, name) => {
+  const g = geo.index ? geo.toNonIndexed() : geo
+  g.userData.slot = name
+  return g
+}
+function piece(parts) {
+  const slots = parts.flatMap((g) => Array(g.attributes.position.count).fill(g.userData.slot))
+  const geo = mergeGeometries(parts)
+  geo.setAttribute('color', new BufferAttribute(new Float32Array(slots.length * 3), 3))
+  geo.userData = { slots }
+  return geo
+}
 let shared = null
 const geometry = () =>
   (shared ??= {
     // Authored hanging straight down from the wrist, thumb toward the body (+X for the right hand).
-    glove: mergeGeometries([box(1.46, 1.3, 1.86, 0.42, 0, -0.38, 0.04), box(1.36, 0.6, 1.7, 0.2, 0, 0.3, 0), box(0.5, 0.95, 0.62, 0.22, 0.72, -0.2, 0.5, 0.18)]),
-    cuff: box(1.4, 0.34, 1.78, 0.1, 0, 0.72, 0),
-    wrap: box(1.3, 0.42, 1.68, 0.08, 0, 1.08, 0),
-    waist: new BoxGeometry(2.92, 0.86, 1.72),
-    band: new BoxGeometry(2.98, 0.26, 1.78),
-    leg: new BoxGeometry(1.47, 1.12, 1.7),
-    stripe: new BoxGeometry(0.1, 1.14, 0.5),
+    glove: piece([
+      slot(box(1.46, 1.3, 1.86, 0.42, 0, -0.38, 0.04), 'gloves'), slot(box(1.36, 0.6, 1.7, 0.2, 0, 0.3, 0), 'gloves'), slot(box(0.5, 0.95, 0.62, 0.22, 0.72, -0.2, 0.5, 0.18), 'gloves'),
+      slot(box(1.4, 0.34, 1.78, 0.1, 0, 0.72, 0), 'trim'), slot(box(1.3, 0.42, 1.68, 0.08, 0, 1.08, 0), 'wraps'),
+    ]),
+    waist: piece([slot(new BoxGeometry(2.92, 0.86, 1.72), 'shorts'), slot(new BoxGeometry(2.98, 0.26, 1.78).translate(0, 0.4, 0), 'trim')]),
+    legL: piece([slot(new BoxGeometry(1.47, 1.12, 1.7), 'shorts'), slot(new BoxGeometry(0.1, 1.14, 0.5).translate(0.735, 0, 0), 'trim')]),
+    legR: piece([slot(new BoxGeometry(1.47, 1.12, 1.7), 'shorts'), slot(new BoxGeometry(0.1, 1.14, 0.5).translate(-0.735, 0, 0), 'trim')]),
   })
 
 export const DEFAULT_GEAR = {
@@ -41,39 +54,37 @@ export class Gear {
   // root: a character in its bind pose. parent: where the gloves live (they follow the wrists in
   // world space, so stretched or scaled arms never distort them).
   constructor(root, parent, colors) {
-    const g = geometry()
-    this.mats = {
-      gloves: new MeshStandardMaterial({ roughness: 0.32, metalness: 0.05 }),
-      shorts: new MeshStandardMaterial({ roughness: 0.55 }),
-      trim: new MeshStandardMaterial({ roughness: 0.35, metalness: 0.35 }),
-      wraps: new MeshStandardMaterial({ roughness: 0.9 }),
+    // Own copies of the colours only: positions are shared.
+    const own = (geo) => {
+      const g = geo.clone()
+      g.userData = geo.userData
+      return g
     }
+    const g = Object.fromEntries(Object.entries(geometry()).map(([k, v]) => [k, own(v)]))
+    this.geos = Object.values(g)
+    this.gloveMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.05 })
+    this.gloveMat.onBeforeCompile = (sh) => {
+      // Neon gear glows in its own colours.
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor;')
+    }
+    this.shortsMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.55 })
     const n = root.nodes
     root.updateMatrixWorld(true)
-    const { gloves, shorts, trim, wraps } = this.mats
     this.worn = []
-    const wear = (bone, geo, mat, x, y, z) => {
-      const m = new Mesh(geo, mat)
+    const wear = (bone, geo, x, y, z) => {
+      const m = new Mesh(geo, this.shortsMat)
       hang(root, bone, m, x, y, z)
       this.worn.push(m)
     }
-    wear(n.Spine1, g.waist, shorts, 0, 2.72, 0)
-    wear(n.Spine1, g.band, trim, 0, 3.12, 0)
-    for (const [side, x] of [['L', 0.7], ['R', -0.7]]) {
-      wear(n[`Leg${side}1`], g.leg, shorts, x, 1.9, 0)
-      wear(n[`Leg${side}1`], g.stripe, trim, x * 2.05, 1.9, 0)
-    }
+    wear(n.Spine1, g.waist, 0, 2.72, 0)
+    wear(n.LegL1, g.legL, 0.7, 1.9, 0)
+    wear(n.LegR1, g.legR, -0.7, 1.9, 0)
     const rootQ = root.getWorldQuaternion(new Quaternion())
     this.hands = ['L', 'R'].map((side) => {
       const lower = n[`Arm${side}2`]
       const tip = n[`Arm${side}2_leaf`]
-      const group = new Group()
-      for (const [geo, mat] of [[g.glove, gloves], [g.cuff, trim], [g.wrap, wraps]]) {
-        const m = new Mesh(geo, mat)
-        m.castShadow = true
-        group.add(m)
-      }
-      if (side === 'L') group.scale.x = -1
+      const group = new Mesh(g.glove, this.gloveMat)
+      group.castShadow = true
       parent.add(group)
       return { side, lower, tip, group, rest: lower ? lower.getWorldQuaternion(new Quaternion()).invert().multiply(rootQ) : null }
     })
@@ -82,13 +93,18 @@ export class Gear {
   }
 
   setColors(colors) {
-    for (const [k, m] of Object.entries(this.mats)) if (colors?.[k]) m.color.set(colors[k])
-    const glow = colors?.glow
-    this.mats.gloves.emissive.set(glow ? colors.gloves : '#000000')
-    this.mats.gloves.emissiveIntensity = glow ? 1.6 : 0
-    const metal = colors?.metal ? 0.85 : 0
-    this.mats.shorts.metalness = metal
-    this.mats.shorts.roughness = metal ? 0.28 : 0.55
+    this.colors = { ...this.colors, ...colors }
+    const c = {}
+    for (const k of ['gloves', 'shorts', 'trim', 'wraps']) c[k] = new Color(this.colors[k] ?? '#ffffff')
+    for (const geo of this.geos) {
+      const a = geo.attributes.color
+      geo.userData.slots.forEach((k, i) => a.setXYZ(i, c[k].r, c[k].g, c[k].b))
+      a.needsUpdate = true
+    }
+    this.gloveMat.emissive.set(this.colors.glow ? '#ffffff' : '#000000')
+    this.gloveMat.emissiveIntensity = this.colors.glow ? 1.5 : 0
+    this.shortsMat.metalness = this.colors.metal ? 0.8 : 0
+    this.shortsMat.roughness = this.colors.metal ? 0.28 : 0.55
   }
 
   // After the pose is final. parent's inverse world matrix is not needed: `parent` is the scene.
@@ -109,7 +125,9 @@ export class Gear {
   dispose() {
     for (const m of this.worn) m.removeFromParent()
     for (const h of this.hands) h.group.removeFromParent()
-    for (const m of Object.values(this.mats)) m.dispose()
+    for (const g of this.geos) g.dispose()
+    this.gloveMat.dispose()
+    this.shortsMat.dispose()
   }
 }
 export const tint = (hex, k) => `#${new Color(hex).multiplyScalar(k).getHexString()}`

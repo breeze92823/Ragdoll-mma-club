@@ -1,4 +1,5 @@
-import { BoxGeometry, CanvasTexture, Mesh, MeshStandardMaterial, NearestFilter, NearestMipmapLinearFilter, SRGBColorSpace } from 'three'
+import { BoxGeometry, CanvasTexture, Mesh, SkinnedMesh, MeshStandardMaterial, NearestFilter, NearestMipmapLinearFilter, SRGBColorSpace } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { loadBaseCharacter } from '../avatar/character.js'
 import { applyProportions } from '../avatar/loader.js'
 import { mulberry32 } from '../textures.js'
@@ -166,6 +167,26 @@ export const gearOf = (id) => {
   return { gloves: l.gloves, shorts: l.shorts, trim: l.trim, wraps: l.wraps ?? '#f2f0ea' }
 }
 
+// The rig ships as six meshes on one skeleton: painted characters need only one draw call.
+let body = null
+function mergeBody(root, material) {
+  const parts = []
+  root.traverse((o) => o.isSkinnedMesh && parts.push(o))
+  if (!parts.length) return
+  const skeleton = parts[0].skeleton
+  if (parts.some((p) => p.skeleton.bones.length !== skeleton.bones.length || p.skeleton.bones.some((b, i) => b !== skeleton.bones[i]))) {
+    for (const p of parts) p.material = material
+    return
+  }
+  body ??= mergeGeometries(parts.map((p) => p.geometry))
+  const mesh = new SkinnedMesh(body, material)
+  mesh.castShadow = true
+  mesh.frustumCulled = false
+  parts[0].parent.add(mesh)
+  mesh.bind(skeleton, parts[0].bindMatrix)
+  for (const p of parts) p.removeFromParent()
+}
+
 const skins = new Map()
 const boxes = new Map()
 // A character on the shared rig wearing a painted look, in its bind pose.
@@ -175,9 +196,7 @@ export async function buildCastMember(id) {
   let skin = skins.get(id)
   if (!skin) skins.set(id, (skin = paintSkin(L)))
   const mat = new MeshStandardMaterial({ map: skin, roughness: 0.62 })
-  root.traverse((o) => {
-    if (o.isSkinnedMesh) o.material = mat
-  })
+  mergeBody(root, mat)
   const neck = root.nodes.Neck1
   if (neck && HAIR[L.cut]) {
     const hair = new MeshStandardMaterial({ color: L.hair, roughness: 0.85 })
