@@ -10,7 +10,7 @@ videoItems: true
 badges: true
 events: true
 multiplayer: true
-roomSize: 16
+roomSize: 50
 notApplicable:
   gemsPurchases: Nothing in the game costs Gems. Everything is bought with Cash earned by fighting.
   gifting: Uses Gems.

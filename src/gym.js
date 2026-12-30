@@ -6,7 +6,7 @@ import { paintPlanks, toTexture } from './textures.js'
 import { drawEmblem } from './arena/arena.js'
 import * as audio from './audio.js'
 
-// The fight gym: the lobby all 16 players share. A practice ring, a row of heavy bags to hit,
+// The fight gym: the lobby all 50 players share. A practice ring, a row of heavy bags to hit,
 // weights, lockers and a big screen that shows live fights. Static parts are baked to one mesh per
 // material; only the bags move.
 const FONT = (px) => `italic 900 ${px}px "Barlow Condensed", "Arial Narrow", Impact, sans-serif`

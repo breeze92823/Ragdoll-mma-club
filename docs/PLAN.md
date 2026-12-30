@@ -41,7 +41,7 @@ Head, body and legs each start at 100; stamina at 100. Input buffer 5 ticks (abo
 - One `impact(event)` function owns freeze, flash, shake, sound, pop-up and vibration, so each hit type is tuned in one table.
 
 ## 4. Online (Phase 8)
-- One Colyseus room, `gym`, 16 players, up to 8 fights. Lobby positions go through the shared state; fight snapshots are sent **only** to the two fighters and their spectators.
+- One Colyseus room, `gym`, 50 players, up to 25 fights. Lobby positions go through the shared state; fight snapshots are sent **only** to the two fighters and their spectators.
 - Clients send inputs, never results. The local fighter reacts at once by running the same module ahead; the opponent is shown about 100 ms in the past; corrections are blended.
 - Fairness at 150 ms ping: the server judges each strike and accepts a block pressed before impact on the defender's screen, up to a fixed limit of 4 ticks.
 - Nobody is moved between rooms. Offline, the same module runs in the browser against a bot and the player is told progress is not saved.
@@ -63,7 +63,7 @@ Dark arena, bright cage. Red corner on the left, blue on the right; gold for sta
 | Problem | State |
 |---|---|
 | `launch.json` pointed at a missing `Base-Game` folder | Fixed in Phase 0 |
-| Room size 50 | Fixed in Phase 0: 16, sent as `roomSize` |
+| Room size 50 | Kept at 50, the Bloxity default (was 16 for a while), sent as `roomSize` |
 | The client could write its own currency and progress | Fixed in Phase 0: `saveProgress` is gone, the server pays daily and spin prizes itself |
 | Server trusts the `userId` sent by the client | **Open, Phase 8.** Do not deploy the backend before this is fixed |
 | `master_volume` / `music_volume` not registered | Phase 1, with the first sounds (registering them earlier shows sliders that do nothing) |
