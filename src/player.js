@@ -7,7 +7,7 @@ import { PHYSICS, PLAYER_DIMS, SPAWN, SPAWN_FACING } from './config.js'
 // The local player singleton, mutated in place. A kinematic Rapier capsule
 // driven by Rapier's KinematicCharacterController: it slides along walls,
 // autosteps small ledges, climbs slopes up to PHYSICS.maxSlope, snaps down
-// steps and shoves dynamic bodies (crates, balls) with PHYSICS.pushMass.
+// steps and shoves dynamic bodies with PHYSICS.pushMass.
 // Gravity, jumping (with coyote time and a jump buffer) and acceleration are
 // ours; collision resolution is Rapier's. Stepped once per physics tick.
 export const player = {

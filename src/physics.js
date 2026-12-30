@@ -111,7 +111,7 @@ export function removeBody(body) {
 }
 
 // First fixed collider hit between two points, as a 0..1 fraction of the
-// segment (1 = clear). Crates, balls and the player never block it.
+// segment (1 = clear). Dynamic bodies and the player never block it.
 const STATIC_ONLY = () => RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS
 export function segmentClear(ax, ay, az, bx, by, bz) {
   if (!world) return 1

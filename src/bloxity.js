@@ -183,7 +183,7 @@ export function init() {
       }),
     )
 
-    SDK.game.loadingStep('Building the island')
+    SDK.game.loadingStep('Taping gloves')
   } catch (err) {
     console.warn('[bloxity] init failed; running without the SDK', err)
     authState.ready = true

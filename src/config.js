@@ -1,28 +1,28 @@
 // Every tunable constant lives here; the rest of src/ holds no theme values.
 
 // --- Identity -------------------------------------------------------------
-export const GAME_SLUG = 'bowling-roll' // slug registered on bloxity.io
-export const GAME_TITLE = 'Bowling Roll'
+export const GAME_SLUG = 'ragdoll-mma-club' // must match the game registered on Bloxity
+export const GAME_TITLE = 'Ragdoll MMA Club'
 
 // Forces the Bloxity SDK and avatar CDN to be treated as unavailable (see .env.example).
 export const DEV_MODE = import.meta.env.VITE_DEV_MODE === 'true'
 
-// --- World (metres: +X east, +Z south, +Y up) -------------------------------
-export const GROUND_Y = 0
-// The ground (world.js): one convex slab of land in a sea. The shoreline sweeps from
-// the front edge (-Z) back toward +Z on both wings.
-export const BEACH = {
-  front: -46, // z of the shoreline at the front edge
-  back: 90, // z of the back edge
-  halfWidth: 75, // x extent of the wings
-  wingZ: 24, // z of the shoreline at the far left/right ends
-  gateEdge: 21.5, // half-width of the straight shoreline at the front edge
-  depth: 4, // slab thickness above the sea floor
-  tile: 18, // m per sand texture tile
-  fenceHeight: 3, // invisible wall around the sand so nobody walks into the sea
+// --- Gym hall (gym.js; metres: +X east, +Z south, +Y up) ------------------------
+// Placeholder room until the lobby and arena are built. Red corner at -X, blue at +X.
+export const GYM = {
+  width: 36, // x extent
+  depth: 26, // z extent
+  wallHeight: 7,
+  wallThickness: 0.5,
+  floorTile: 4, // m per floor texture tile
+  floorTint: '#8a8178',
+  wall: '#23252d',
+  trimHeight: 3.2, // m, the red / blue light strips
+  trimGlow: 1.4, // HDR multiplier: higher washes the strips out to white
+  red: '#ff2a2a',
+  blue: '#2a6bff',
 }
-export const WATER = { level: -0.6, size: 1400, color: '#12a9e6', shallow: '#7ff0ff' }
-export const SPAWN = { x: 0, y: 0.05, z: 8 }
+export const SPAWN = { x: 0, y: 0.05, z: 6 }
 export const SPAWN_FACING = Math.PI // yaw the character faces on spawn (PI = toward -Z)
 
 // --- Player modes (modes.js) -------------------------------------------------
@@ -48,54 +48,25 @@ export const PHYSICS = {
   stepHeight: 0.45, // m autostep
   maxSlope: 50, // degrees the player can walk up
   snapToGround: 0.4, // m the controller stays glued to downward steps and slopes
-  pushMass: 80, // kg the character weighs when shoving crates
-  killY: -6, // sank this far: respawn
+  pushMass: 80, // kg the character weighs when shoving dynamic bodies
+  killY: -6, // fell this far below the floor: respawn
 }
 export const PLAYER_DIMS = { radius: 0.75, height: 1.8 } // capsule the character controller moves
 
 // --- Look ------------------------------------------------------------------
 export const RENDER = { exposure: 1.0 }
-export const FOG = { near: 170, far: 650 }
-// The two lighting moods lighting.js blends between (key N toggles).
-export const TIME_OF_DAY = {
-  transition: 2.5, // s to blend day <-> night
-  day: {
-    zenith: '#1576f0',
-    horizon: '#a9e2ff',
-    sunColor: '#fff4de',
-    // Sun + hemi + env together keep the pale sand (#eed39c) near its own tan;
-    // much more and ACES washes it (and the props) out to grey-white.
-    sunIntensity: 2.4,
-    sunElevation: 55, // degrees above the horizon
-    sunAzimuth: 35, // degrees, 0 = from +Z
-    hemiSky: '#e4f2ff',
-    hemiGround: '#d8c39a',
-    hemiIntensity: 0.8,
-    envIntensity: 0.45,
-    lampIntensity: 0,
-    stars: 0,
-    exposure: 0.95,
-  },
-  night: {
-    zenith: '#050b22',
-    horizon: '#24345e',
-    sunColor: '#9fb4ff', // the moon
-    sunIntensity: 0.55,
-    sunElevation: 38,
-    sunAzimuth: -60,
-    hemiSky: '#3a4c80',
-    hemiGround: '#1a1a22',
-    hemiIntensity: 0.35,
-    envIntensity: 0.25,
-    lampIntensity: 30,
-    stars: 1,
-    exposure: 1.15,
-  },
-}
 export const LIGHT = {
-  shadowRange: 40, // half-width of the sun's shadow box around the player
-  lampColor: '#ffb35c',
-  lampDistance: 22,
+  background: '#0b0c10',
+  envIntensity: 0.35,
+  fillSky: '#c9d3ff',
+  fillGround: '#2a2420',
+  fillIntensity: 0.6,
+  keyColor: '#fff3e0',
+  keyIntensity: 2.2,
+  keyOffset: { x: 5, y: 16, z: 7 }, // m from the player to the key light
+  shadowRange: 14, // half-width of the key light's shadow box around the player
+  cornerIntensity: 60,
+  cornerDistance: 18,
 }
 
 // Default (fallback) character look, used only when player.glb cannot load.
@@ -103,7 +74,6 @@ export const CHARACTER_COLORS = { skin: '#f2c79a', suit: '#2f6fd0', hair: '#4a2f
 
 export const MATERIAL_PBR = {
   PLAYER: { roughness: 0.7, metalness: 0 },
-  GROUND: { roughness: 0.95, metalness: 0 },
 }
 
 // --- Graphics presets, picked by the Bloxity graphics_quality setting ----------
@@ -115,8 +85,8 @@ export const GRAPHICS_PRESETS = {
 }
 
 // Bloom (postfx.js): only HDR-bright pixels (above threshold, linear, before
-// tone mapping) glow: neon rails, waterfall, VIP gate, particles. Sunlit sand
-// stays under the threshold.
+// tone mapping) glow: light strips, sparks. Ordinary lit surfaces stay under the
+// threshold.
 export const BLOOM = { strength: 0.6, radius: 0.35, threshold: 2.0 }
 // Neon materials (propkit.js): k = HDR colour multiplier with bloom on; with
 // bloom off they are capped at plainMax so they stay coloured, not white.
@@ -146,17 +116,17 @@ export const TOUCH = {
 
 // --- Camera (camera.js) -------------------------------------------------------
 export const CAMERA = {
-  fov: 70,
+  fov: 60,
   near: 0.1,
-  far: 1200,
-  startPitch: 0.14, // radians above the horizon (low chase cam)
+  far: 200,
+  startPitch: 0.2, // radians above the horizon
   minPitch: -0.35,
   maxPitch: 1.25,
   firstPersonPitch: 1.45, // |pitch| limit looking up/down in player mode
   eyeHeight: 0.92, // eye height as a fraction of player height (player mode)
-  distance: 12.4, // resting boom length, m
+  distance: 7, // resting boom length, m
   minDistance: 2.5, // wheel in past this enters player mode
-  maxDistance: 26,
+  maxDistance: 12,
   followLerp: 14, // 1/s: the one smoothing stage, on the point the camera follows
   targetHeight: 1.2, // look-at point as a fraction of player height
   lookSensitivity: 0.0026, // rad per pixel of mouse movement

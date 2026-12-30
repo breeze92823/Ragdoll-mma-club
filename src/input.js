@@ -17,7 +17,7 @@ export const inputState = {
 const NOTCH_PER_DELTA = [1 / 100, 1 / 3, 1]
 
 const held = new Set()
-const keyActions = new Map() // code -> fn, for one-shot keys (mode toggle, day/night...)
+const keyActions = new Map() // code -> fn, for one-shot keys (mode toggle, respawn...)
 let orbiting = false // right-drag fallback where pointer lock is refused
 let canvas = null
 const touch = { x: 0, z: 0, sprint: false }
@@ -86,8 +86,7 @@ export function install(showMenu, canvasEl) {
     if (e.button === 2 && !isLocked()) orbiting = true
     if (e.button === 0 && onWorld && e.pointerType === 'mouse') {
       // A click on the world takes the cursor (Esc gives it back; never on touch: there is no
-      // cursor), also mid-race, where the click is a boost tap too. Until the lock lands (or where
-      // it is refused) the drag turns the camera instead.
+      // cursor). Until the lock lands (or where it is refused) the drag turns the camera instead.
       requestLock()
       if (!isLocked()) orbiting = true
     }
