@@ -66,7 +66,7 @@ export class Home {
     add('missions', 'Missions', ICONS.target, 4)
     add('gym', 'Gym', ICONS.gym, 5)
     add('learn', 'Learn', ICONS.learn, 6)
-    this.goal = plate('p-goal', '<b></b><small></small><em></em><i><u></u></i>', () => this.goalGo && on[this.goalGo](), 1)
+    this.goal = plate('p-goal', '<b></b><small></small><i><u></u></i><em></em>', () => this.goalGo && on[this.goalGo](), 1)
     this.left.append(this.goal, nav)
     this.nav = nav
 

@@ -1,6 +1,6 @@
 import { CLASSES, LADDER, ladderAt } from '../shared/ladder.js'
 import {
-  CRATE_PRICE, ITEMS, PASS, PASS_STEP, RARITIES, SLOTS, SPIN, UPGRADES, UPGRADE_MAX, challengesOf, item, levelOf, passTier, upgradeCost,
+  CRATE_PRICE, CUP, FIRST_WIN, ITEMS, PASS, PASS_STEP, RARITIES, SLOTS, SPIN, UPGRADES, UPGRADE_MAX, challengesOf, item, levelOf, passTier, upgradeCost,
 } from '../shared/economy.js'
 import { STYLES } from '../shared/bot.js'
 import { store } from '../store.js'
