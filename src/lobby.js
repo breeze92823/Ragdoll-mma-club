@@ -9,6 +9,7 @@ import { createPlayerBody, interpolate, player, resetPlayer, respawn } from './p
 import { syncYawToPlayer, update as updateCamera } from './camera.js'
 import { onModeChanged, toggleMode } from './modes.js'
 import { stepPhysics } from './physics.js'
+import { EmotePlayer, applyClip } from './avatar/clips.js'
 
 // The fight gym as a place to walk around in: your avatar, the others (remotePlayers.js), bags to
 // punch and one context action for whatever is close.
@@ -27,6 +28,9 @@ export class Lobby {
     this.spots = [] // extra () => action | null, checked first (other players, the screen)
     this.punchT = 0
     this.combo = 0
+    this.emote = new EmotePlayer()
+    this.walk = null // the player's own bought walk
+    this.walkT = 0
     createPlayerBody()
     syncYawToPlayer()
     onModeChanged((m) => (this.group.visible = m !== 'player'))
@@ -38,7 +42,10 @@ export class Lobby {
     })
   }
   setAvatar(root) {
-    if (this.avatar) this.group.remove(this.avatar)
+    if (this.avatar) {
+      this.group.remove(this.avatar)
+      this.avatar.userData.dress?.dispose?.()
+    }
     disposeAnimator(this.animator)
     this.avatar = root
     this.group.position.set(0, 0, 0)
@@ -92,7 +99,12 @@ export class Lobby {
     this.group.position.set(r.x, r.y, r.z)
     this.group.rotation.y = player.facing
     this.speed = Math.hypot(player.velocity.x, player.velocity.z)
-    if (!this.override?.(dt)) this.animator?.update(dt, { grounded: player.grounded, speed: this.speed, verticalVelocity: player.velocity.y, turn: 0 })
+    this.animator?.update(dt, { grounded: player.grounded, speed: this.speed, verticalVelocity: player.velocity.y, turn: 0 })
+    if (this.avatar) {
+      if (this.walk && player.grounded && this.speed > 0.4 && this.speed < 5.6) applyClip(this.avatar, this.walk, (this.walkT += (dt * this.speed) / 4.6), 1)
+      if (this.speed > 0.6 || !player.grounded) this.onMoved?.()
+      this.emote.update(dt, this.avatar)
+    }
     this.punchT -= dt
     if (this.swing > 0 && this.avatar) {
       // A quick alternating punch layered over the walk.

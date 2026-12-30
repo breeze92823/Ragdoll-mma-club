@@ -73,6 +73,8 @@ export class Show {
     for (const t of this.timers.splice(0)) t.done()
     this.fight = null
     this.overCheck?.()
+    this.rising?.()
+    this.onStop?.()
     setFightControls(false)
     this.touchUi.show(false)
     this.hud.hide()
@@ -133,7 +135,7 @@ export class Show {
     const session = match.session()
     this.session = session
     this.recorder.clear()
-    const fight = new Fight({ session, fighters: this.fighters, effects: this.effects, camera: this.cam, hud: this.hud, referee: this.referee, spectator: match.spectator, recorder: this.recorder, hooks: this.hooks(match) })
+    const fight = new Fight({ session, fighters: this.fighters, effects: this.effects, camera: this.cam, hud: this.hud, referee: this.referee, spectator: match.spectator, recorder: this.recorder, hooks: this.hooks(match), inputFilter: (r) => this.inputFilter?.(r) ?? r })
     this.fight = fight
     this.hud.spectator = !!match.spectator
     this.hud.show(match.people.map((p) => p.name), match.me, match.people.map((p) => p.bot))
@@ -151,8 +153,11 @@ export class Show {
     for (;;) {
       await this.fightOver(fight)
       if (gone()) return null
-      // "GET UP!": the match may go on after a knockout loss.
-      if (match.revive && !fight.revivedOnce && (await match.revive(fight))) {
+      // Knocked out: the death screen, where "GET UP!" may carry the match on.
+      const r = session.state.result
+      if (match.fallen && !match.spectator && r.winner === 1 - match.me && (r.method === 'KO' || r.method === 'TKO') && (await match.fallen(fight))) {
+        if (gone()) return null
+        await new Promise((done) => (this.rising = done))
         if (gone()) return null
         continue
       }
@@ -184,6 +189,10 @@ export class Show {
     return {
       crowd: (k) => this.arena.crowd(k * (this.crowdKnob ?? 1)),
       onEvent: (e) => {
+        if (e.k === 'getUp' && e.revive) {
+          this.rising?.()
+          this.arena.mood('fight')
+        }
         if (e.k === 'finish') {
           this.arena.flashes(1)
           this.arena.mood('ko')

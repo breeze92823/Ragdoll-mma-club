@@ -85,6 +85,11 @@ export function installOnline(game, ui) {
     banner(`${esc(m.name)} challenges you!`, button('Fight', 'gold', reply(true)), button('Not now', '', reply(false)))
     setTimeout(() => box.textContent.includes(m.name) && banner(''), m.seconds * 1000)
   })
+  // Party members get a fight offered as soon as they are in the same gym.
+  game.offerFight = (id, text) => {
+    if (game.mode !== 'lobby' || searching) return
+    banner(esc(text), button('Challenge', 'gold', () => (banner(''), net.request('challenge', { to: id }))), button('Later', '', () => banner('')))
+  }
   net.on('declined', (m) => menu.toast(`${m.name} said not now`))
   lobby.spots.push(() => {
     if (!canPlay()) return null
@@ -151,6 +156,7 @@ export function installOnline(game, ui) {
       },
       onStart: (f) => game.onFightStart?.(f, { online: true }),
       onEnd: (st) => game.onFightEnd?.(st, { online: true }),
+      fallen: (f) => game.fallen?.(f, s),
     })
     hud.notice('')
     if (!state || session !== s) return

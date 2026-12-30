@@ -3,6 +3,7 @@ import { BONE_NAMES, PoseBuffer, PlayerRig } from '../avatar/rig.js'
 import { makeAnimator } from '../avatar/animator.js'
 import { ATTACK, BLOCK, DOWN, HURT, OUT, RISING } from '../shared/sim.js'
 import { BODY, HEAD, LEGS, MOVES } from '../shared/moves.js'
+import { EmotePlayer, applyClip } from '../avatar/clips.js'
 import { Gear } from './gear.js'
 import { solveLimb } from './ik.js'
 import { Ragdoll } from './ragdoll.js'
@@ -57,12 +58,16 @@ export class Fighter {
     this.lunge = 0
     this.hurtPose = P.HURT_HEAD
     this.aimPoint = new Vector3()
+    this.emote = new EmotePlayer()
+    this.walkClip = null // the player's own bought walk
+    this.walkT = 0
     this.bruiseLevels = [0, 0, 0]
     this.rate = 1
   }
 
   // root: a dressed character in its bind pose (avatar/character.js).
   setCharacter(root, colors) {
+    this.root?.userData.dress?.dispose?.()
     this.gear?.dispose()
     this.group.clear()
     this.root = root
@@ -218,6 +223,7 @@ export class Fighter {
     this.override = null
     this.wake = null
     this.view = null
+    this.emote.stop()
     this.script = null
     this.walkSpeed = 0
     this.freeze = this.shake = this.strikeW = this.lift = this.lunge = 0
@@ -414,6 +420,7 @@ export class Fighter {
     if (!this.view && this.walkSpeed > 0.05) {
       this.animator.update(dt, { grounded: true, speed: this.walkSpeed, verticalVelocity: 0, turn: 0 })
       this.smooth.copyFrom(this.animator.output)
+      if (this.walkClip) applyClip(this.root, this.walkClip, (this.walkT += (dt * this.walkSpeed) / 4.6), 1)
     } else {
       const o = this.out
       o.copyFrom(this.smooth)
@@ -429,6 +436,7 @@ export class Fighter {
       this.root.scale.set(this.scale.x * (1 + q * 0.6), this.scale.y * (1 - q), this.scale.z * (1 + q * 0.6))
       this.root.rotation.set(0, 0, 0)
       this.root.position.y = o.bobY + s.drop.x * 0.35
+      this.emote.update(dt, this.root)
     }
     if (this.stretched) {
       root(this, this.stretched).scale.y = this.limbScale[this.stretched]

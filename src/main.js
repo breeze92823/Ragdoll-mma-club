@@ -16,6 +16,7 @@ import { createGame } from './game.js'
 // The SDK is optional at every step.
 let renderer = null
 let postfx = null
+let fpsBox = null
 let game = null
 
 const governor = createGovernor((q) => {
@@ -28,7 +29,10 @@ const governor = createGovernor((q) => {
 })
 
 function applySetting(key, value) {
-  if (key === 'camera_sensitivity') setCameraSensitivity(value)
+  if (key === 'show_fps' && !value) {
+    fpsBox?.remove()
+    fpsBox = null
+  } else if (key === 'camera_sensitivity') setCameraSensitivity(value)
   else if (key === 'fullscreen') bloxity.requestFullscreen(value)
   else if (key === 'master_volume') audio.setVolume('master', value / 100)
   else if (key === 'music_volume') audio.setVolume('music', value / 100)
@@ -36,6 +40,7 @@ function applySetting(key, value) {
     governor.setPreset(graphicsPreset(value))
   }
 }
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('mock')) (await import('./mockSdk.js')).installMockSdk(new URLSearchParams(location.search).get('mock') || 'Tester')
 bloxity.onSetting(applySetting)
 bloxity.init()
 audio.installAudio()
@@ -79,6 +84,17 @@ await Promise.race([game.load(), new Promise((r) => setTimeout(r, 6000))])
 
 let last = performance.now()
 let frames = 0
+// The portal's "Show FPS" setting.
+let fpsAt = 0
+let fpsN = 0
+function showFps(now) {
+  fpsBox ??= Object.assign(document.body.appendChild(document.createElement('div')), { className: 'fps' })
+  fpsN++
+  if (now - fpsAt < 500) return
+  fpsBox.textContent = `${Math.round((fpsN * 1000) / (now - fpsAt))} FPS`
+  fpsAt = now
+  fpsN = 0
+}
 const loop = (now) => {
   const dt = Math.min((now - last) / 1000, 0.1)
   last = now
@@ -86,6 +102,7 @@ const loop = (now) => {
   game.update(dt)
   postfx.render()
   if (++frames === 2) bloxity.notifyFirstFrame()
+  if (bloxity.settings.show_fps) showFps(now)
 }
 renderer.setAnimationLoop(loop)
 window.addEventListener('beforeunload', bloxity.teardown)

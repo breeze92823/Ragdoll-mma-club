@@ -1,5 +1,6 @@
 import { buildDefaultCharacter } from './avatar/character.js'
 import { buildAvatar, myLook } from './avatar/build.js'
+import { walkOf } from './avatar/clips.js'
 import * as audio from './audio.js'
 import * as bloxity from './bloxity.js'
 import { createArena } from './arena/arena.js'
@@ -27,6 +28,7 @@ import { installLayout, layout, onLayout } from './ui/layout.js'
 import { installTouch } from './touch.js'
 import { gearFor } from './people.js'
 import { installOnline } from './online.js'
+import { installPlatform } from './platform.js'
 import './ui/ui.css'
 
 // Moves the player between the three places: title, gym lobby and arena.
@@ -67,7 +69,7 @@ export function createGame(stage) {
   window.addEventListener('pointerdown', () => hud.downShown && strike(JAB), { capture: true })
 
   let mode = ''
-  const setMode = (m) => {
+  const applyMode = (m) => {
     mode = m
     document.body.dataset.mode = m
     menu.show(m === 'lobby')
@@ -88,6 +90,7 @@ export function createGame(stage) {
       const root = p.cast ? await buildCastMember(p.cast) : await buildAvatar(p.look)
       worn[i] = key
       fighters[i].setCharacter(root, p.colors)
+      fighters[i].walkClip = p.cast ? null : await walkOf(p.look)
     }))
   }
 
@@ -100,7 +103,7 @@ export function createGame(stage) {
     get fight() {
       return show.fight
     },
-    setMode,
+    setMode: applyMode, // platform.js wraps this to report screens
 
     async load() {
       stage.setScene(arena.scene)
@@ -110,13 +113,15 @@ export function createGame(stage) {
       this.title()
     },
     async refreshAvatar() {
+      const mine = (this.avatarLoad = (this.avatarLoad ?? 0) + 1)
       const root = await buildAvatar(myLook())
+      if (mine !== this.avatarLoad) return root.userData.dress?.dispose?.() // a newer change won
       lobby.setAvatar(root)
       worn[0] = worn[1] = ''
     },
 
     title() {
-      setMode('title')
+      this.setMode('title')
       show.stop()
       show.active = true
       show.match = null
@@ -138,7 +143,7 @@ export function createGame(stage) {
     },
     toLobby() {
       show.stop()
-      setMode('lobby')
+      this.setMode('lobby')
       lobby.enter()
       this.onLobby?.()
     },
@@ -168,7 +173,7 @@ export function createGame(stage) {
       const mods = setup?.mods ?? modsFor(store.profile.up)
       await dressFighters(people)
       lobby.leave()
-      setMode('fight')
+      this.setMode('fight')
       this.busy = false
       const full = first || (foe.champion && step === store.profile.step)
       first = false
@@ -178,7 +183,7 @@ export function createGame(stage) {
         session: () => (session = new LocalSession({ seed, modsA: mods, bot: botFor(step, seed), revives: setup?.revives ?? 0 })),
         onStart: (f) => this.onFightStart?.(f, { bot: true }),
         onEnd: (s) => this.onFightEnd?.(s, { bot: true }),
-        revive: this.askRevive ? (f) => this.askRevive(f, session) : null,
+        fallen: (f) => this.fallen?.(f, session),
       })
       if (!state) return
       const pending = setup ? this.endBot(session.log, session.state) : Promise.resolve(store.settle(state, 0, { mode: 'career', foeStep: step }))
@@ -232,7 +237,7 @@ export function createGame(stage) {
     async start(id = 'pip') {
       show.stop()
       lobby.leave()
-      setMode('fight')
+      this.setMode('fight')
       const step = LADDER.findIndex((f) => f.id === id)
       const people = [me(), foeOf(step)]
       await dressFighters(people)
@@ -242,5 +247,6 @@ export function createGame(stage) {
     },
   }
   installOnline(game, ui)
+  installPlatform(game, ui)
   return game
 }

@@ -23,8 +23,8 @@ const vibrate = (ms) => {
 
 export class Fight {
   // hooks: { onEvent(e), crowd(level), onOver(result) }
-  constructor({ session, fighters, effects, camera, hud, referee = null, hooks = {}, spectator = false, recorder = null, replay = false }) {
-    Object.assign(this, { session, fighters, effects, cam: camera, hud, referee, hooks, spectator, recorder, replay })
+  constructor({ session, fighters, effects, camera, hud, referee = null, hooks = {}, spectator = false, recorder = null, replay = false, inputFilter = (r) => r }) {
+    Object.assign(this, { session, fighters, effects, cam: camera, hud, referee, hooks, spectator, recorder, replay, inputFilter })
     this.base = replay ? 0.5 : 1 // replays run in slow motion throughout
     this.slow = this.base
     this.slowT = 0
@@ -48,7 +48,7 @@ export class Fight {
     }
     const dt = realDt * this.slow
     const s = this.session
-    const read = this.spectator ? null : () => readInput(this.cam.angle)
+    const read = this.spectator ? null : this.inputFilter(() => readInput(this.cam.angle))
     const events = s.update(this.replay ? dt : realDt, read)
     for (const e of events) this.on(e)
     nextRagdollFrame()

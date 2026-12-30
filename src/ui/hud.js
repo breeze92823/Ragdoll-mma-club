@@ -26,10 +26,11 @@ export class Hud {
     bar.append(this.sides[0].el, this.mid, this.sides[1].el)
     this.pops = ['l', 'r'].map((s) => el('div', `pops ${s}`))
     this.combo = ['l', 'r'].map((s) => el('div', `combo ${s}`))
+    this.says = ['l', 'r'].map((s) => el('div', `says ${s}`))
     this.big = el('div', 'big-msg')
     this.tap = el('div', 'tap hidden', '<b>GET UP!</b><span>TAP FAST</span><i><u></u></i><em></em>')
     this.note = el('div', 'net-note hidden')
-    this.el.append(bar, ...this.pops, ...this.combo, this.big, this.tap, this.note)
+    this.el.append(bar, ...this.says, ...this.pops, ...this.combo, this.big, this.tap, this.note)
     root.append(this.el)
     this.pool = this.pops.map((p) => Array.from({ length: 4 }, () => {
       const n = el('div', 'pop')
@@ -126,6 +127,14 @@ export class Hud {
     void this.combo[s].offsetWidth
     this.combo[s].classList.add('on')
     this.comboT[s] = 1.3
+  }
+  // What a fighter says, at their side of the screen and never over the fight.
+  chat(corner, text) {
+    const s = this.sideOf(corner)
+    this.says[s].textContent = text
+    this.says[s].classList.remove('on')
+    void this.says[s].offsetWidth
+    this.says[s].classList.add('on')
   }
   // Large text in the upper part of the screen, only while nobody is trading.
   message(text, kind = '') {

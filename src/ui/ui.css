@@ -269,3 +269,12 @@
 .spin small.lead { display: block; font-size: 14px; }
 .banner { position: absolute; left: 50%; top: calc(var(--top) + 12px); transform: translateX(-50%); background: var(--panel); border-top: 5px solid var(--gold); padding: 12px 22px 14px; text-align: center; font-size: 23px; line-height: 1.05; z-index: 6; max-width: min(520px, 92vw); pointer-events: auto; animation: rise 0.25s both; }
 .banner .btns { margin: 10px 0 0; }
+.fallen { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 22px 34px 26px; background: rgba(8, 9, 13, 0.85); border-top: 6px solid var(--red); pointer-events: auto; z-index: 6; text-align: center; }
+.fallen h2 { margin: 0; font-size: clamp(44px, 9vw, 88px); line-height: 0.9; font-weight: 900; }
+.offer { position: absolute; right: calc(var(--safe-r) + 12px); bottom: calc(var(--safe-b) + 120px); width: 190px; padding: 10px 12px 12px; background: var(--panel); border-top: 5px solid var(--gold); pointer-events: auto; text-align: center; z-index: 3; animation: panelin 0.25s; }
+.offer b { display: block; font-size: 22px; line-height: 1; padding-right: 26px; } .offer small { display: block; color: var(--gold); margin: 4px 0 8px; } .offer .btn { width: 100%; } .offer .close { position: absolute; right: 0; top: -5px; width: 44px; min-width: 44px; min-height: 44px; }
+.best { color: var(--gold); font-size: 15px; }
+.says { position: absolute; bottom: 25%; max-width: 21vw; padding: 7px 12px; background: #fff; color: #14161d; font: 700 16px/1.15 system-ui, sans-serif; border-radius: 10px; opacity: 0; overflow-wrap: anywhere; } .says.l { left: calc(var(--safe-l) + 3%); } .says.r { right: calc(var(--safe-r) + 3%); } .says.on { animation: says 4s both; }
+.portrait .says { bottom: 27%; max-width: 38vw; }
+@keyframes says { 0%, 100% { opacity: 0; } 4%, 92% { opacity: 1; } }
+.fps { position: fixed; right: 6px; bottom: 4px; z-index: 30; font: 700 13px/1 system-ui, sans-serif; color: #7dff9a; background: #000a; padding: 3px 6px; pointer-events: none; }

@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { GAME_SLUG, GAME_TITLE, SETTINGS, DEV_MODE, coerceSetting } from './config.js'
 
 export function sdk() {
+  if (import.meta.env.DEV && window.__mock) return window.__mock.SDK
   if (DEV_MODE) return null
   return (typeof window !== 'undefined' && window.Legion && window.Legion.SDK) || null
 }
@@ -210,7 +211,6 @@ export function notifyFirstFrame() {
   if (!SDK) return
   try {
     SDK.game.loadingEnd()
-    SDK.game.gameplayStart()
   } catch {
     // Non-fatal.
   }
