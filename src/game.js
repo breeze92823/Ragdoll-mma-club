@@ -33,7 +33,7 @@ import { installPlatform } from './platform.js'
 import { installTutorial } from './tutorial.js'
 import { MenuStage } from './menuStage.js'
 import { installArt } from './ui/art.js'
-import { Home } from './ui/home.js'
+import { Home, dailyReady } from './ui/home.js'
 import { createKeyPanel } from './ui/keyPanel.js'
 import { Versus, cupText, identify } from './ui/versus.js'
 import './ui/ui.css'
@@ -215,14 +215,15 @@ export function createGame(stage) {
       audio.music('lobby')
       audio.crowdLevel(0.16)
     },
-    // Once a visit: today's reward, as soon as it is known whose it is.
+    // Once a visit, and only when there is a reward to claim. Only the server knows that: without its
+    // answer (or before a signed-in player's own save is there) nothing opens.
     async greet() {
       if (greeted) return
       greeted = true
       const t0 = performance.now()
-      while (!store.remote && performance.now() - t0 < 2500) await new Promise((r) => setTimeout(r, 200))
-      const p = store.profile
-      if (mode === 'menu' && !menu.isOpen && p.dailyClaimed.length < p.dailyDay) menu.open('daily')
+      const known = () => !!store.remote && (store.saved || !bloxity.authState.user)
+      while (!known() && mode === 'menu' && performance.now() - t0 < 8000) await new Promise((r) => setTimeout(r, 200))
+      if (known() && mode === 'menu' && !menu.isOpen && dailyReady(store.profile)) menu.open('daily')
     },
     // The gym to walk around in.
     gym() {
