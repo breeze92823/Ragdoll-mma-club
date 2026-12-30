@@ -24,6 +24,7 @@ const emit = (type, m) => {
 export const net = {
   room: null,
   matches: false, // same rules on both sides: online fights are possible
+  stale: '', // the server runs other rules: 'wait' = looking for an updated one, 'reload' = this page is the old side
   relay: '',
   stopped: false,
   on(type, fn) {
@@ -63,6 +64,11 @@ export const net = {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let connecting = false
+// While a release rolls out, old and new servers run side by side. Leave a server with other rules and
+// ask for another one; when none fits, this page itself is out of date.
+const STALE_WAITS = [4000, 8000, 15000, 25000, 30000, 30000] // ms before each new attempt
+let staleTries = 0
+let staleTimer = 0
 
 async function open(roomId) {
   const options = { ...net.identity(), version: SHARED_VERSION }
@@ -89,7 +95,7 @@ async function open(roomId) {
 export async function connect() {
   if (connecting || net.room || net.stopped) return
   connecting = true
-  let wanted = bloxity.launchRoomId()
+  let wanted = net.stale ? '' : bloxity.launchRoomId() // the invited room runs other rules
   for (let tries = 0; !net.room && !net.stopped; tries++) {
     try {
       const { room, relay } = await open(wanted)
@@ -114,6 +120,7 @@ function attach(room, relay) {
   room.onReconnect(() => emit('back'))
   room.onLeave(() => {
     if (net.room !== room) return
+    clearTimeout(staleTimer)
     net.room = null
     net.matches = false
     store.remote = null
@@ -130,7 +137,19 @@ function attach(room, relay) {
 
 net.on('hello', (m) => {
   net.matches = m.version === SHARED_VERSION
-  if (!net.matches) console.warn('[net] the server runs other rules; online fights are off until the page is reloaded')
+  clearTimeout(staleTimer)
+  if (net.matches) {
+    net.stale = ''
+    staleTries = 0
+  } else if (staleTries < STALE_WAITS.length) {
+    net.stale = 'wait'
+    const room = net.room
+    staleTimer = setTimeout(() => net.room === room && room?.leave(), STALE_WAITS[staleTries++]) // onLeave connects again
+    console.warn('[net] the server runs other rules; looking for an updated one')
+  } else {
+    net.stale = 'reload'
+    console.warn('[net] every server runs other rules; the page has to be reloaded')
+  }
   if (m.knobs) emit('knobs', m.knobs)
 })
 net.on('profile', (m) => {

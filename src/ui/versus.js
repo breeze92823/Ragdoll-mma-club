@@ -22,7 +22,7 @@ export const cupPips = ({ fight, of }) => `<span class="cup-pips">${Array.from({
 // The multiplayer screen: you on the red side, a question mark on the blue side, and in the middle
 // how to find somebody. When an opponent is found it becomes the VS countdown.
 export class Versus {
-  // on: { back(), quick(), stop(), bot(), invite(id) -> Promise<bool>, watch(id), people(friends) -> list, online() }
+  // on: { back(), quick(), stop(), bot(), invite(id) -> Promise<bool>, watch(id), people(friends) -> list, online(), stale() }
   constructor(root, on) {
     this.on = on
     this.view = 'main'
@@ -90,11 +90,23 @@ export class Versus {
     } else this.draw() // invitations run out
   }
 
+  // Why online fights are off. A release in progress is not a lost connection.
+  offline() {
+    const stale = this.on.stale()
+    if (stale === 'reload') return { title: 'Update ready', text: 'A new version of the game is out. Reload to fight online.', reload: true }
+    if (stale) return { title: 'Updating', text: 'The game is being updated. Online fights will be back in a moment.' }
+    return { title: 'No connection', text: 'Not connected yet. Trying again in the background…' }
+  }
+  reloadPlate() {
+    return plate('f-gold', `${ICONS.bolt}<b>Reload</b><u class="go">${ICONS.arrow}</u>`, () => location.reload())
+  }
+
   draw() {
     const online = this.on.online()
+    const off = online ? null : this.offline()
     const cup = online ? cupOf(store.profile) : null
     if (this.view === 'main') {
-      if (!this.fresh(`main${online}${cup?.fight}${store.profile.cup < CUP.length}`)) return
+      if (!this.fresh(`main${online}${off?.title}${cup?.fight}${store.profile.cup < CUP.length}`)) return
       this.box.innerHTML = '<h2>Find a fight</h2>'
       const row = (cls, icon, name, sub, fn, i) => {
         const b = plate(cls, `${icon}<b>${name}<small>${sub}</small></b><u class="go">${ICONS.arrow}</u>`, fn, i)
@@ -102,16 +114,21 @@ export class Versus {
         return b
       }
       row('f-red', ICONS.bolt, 'Quick match', cup ? cupText(cup) : 'Someone near your level', () => this.on.quick(), 0)
-      row('f-blue', ICONS.people, 'From server', 'Pick someone in this gym', () => this.go('server'), 2)
-      row('f-grey', ICONS.friends, 'VS friend', 'Friends in this gym', () => this.go('friends'), 4)
-      if (!online) this.box.append(el('p', 'off', 'Not connected yet. Trying again in the background…'))
-      else this.cupSwitch(cup)
+      if (!off?.reload) { // no use then, and Reload has to fit on a phone held sideways
+        row('f-blue', ICONS.people, 'From server', 'Pick someone in this gym', () => this.go('server'), 2)
+        row('f-grey', ICONS.friends, 'VS friend', 'Friends in this gym', () => this.go('friends'), 4)
+      }
+      if (off) {
+        this.box.append(el('p', 'off', off.text))
+        if (off.reload) this.box.append(this.reloadPlate())
+      } else this.cupSwitch(cup)
       return
     }
     if (this.view === 'search') {
-      if (!this.fresh(`search${online}${this.offerBot}${cup?.fight}`)) return
+      if (!this.fresh(`search${online}${off?.title}${this.offerBot}${cup?.fight}`)) return
       const bot = !online || this.offerBot
-      this.box.innerHTML = `<h2>${online ? 'Looking for an opponent' : 'No connection'}</h2>${online ? '<div class="radar"><i></i><i></i><i></i><span class="since">0:00</span></div>' : ''}<p class="off">${online ? (bot ? 'No good match yet. Spar with a bot at your level while we keep looking?' : 'Finding someone near your level.') : 'Online fights are not available right now. You can still fight a bot.'}</p>${cup ? `<p class="cup-line">${cupText(cup)}</p>${cupPips(cup)}` : ''}`
+      this.box.innerHTML = `<h2>${online ? 'Looking for an opponent' : off.title}</h2>${online ? '<div class="radar"><i></i><i></i><i></i><span class="since">0:00</span></div>' : ''}<p class="off">${online ? (bot ? 'No good match yet. Spar with a bot at your level while we keep looking?' : 'Finding someone near your level.') : `${off.text} You can still fight a bot.`}</p>${cup ? `<p class="cup-line">${cupText(cup)}</p>${cupPips(cup)}` : ''}`
+      if (off?.reload) this.box.append(this.reloadPlate())
       if (bot) this.box.append(plate('f-gold', `${ICONS.bot}<b>${online ? 'Spar with a bot' : 'Fight a bot'}</b><u class="go">${ICONS.arrow}</u>`, () => this.on.bot(), 2))
       this.box.append(plate('f-grey', `${ICONS.back}<b>Cancel</b>`, () => this.goBack()))
       if (cup) this.cupSwitch(cup)
@@ -141,7 +158,7 @@ export class Versus {
     const now = performance.now()
     const list = online ? this.on.people(friends) : []
     const state = (p) => (p.fight ? 'watch' : (this.invited.get(p.id) ?? 0) > now ? 'sent' : p.busy ? 'busy' : 'free')
-    if (!this.fresh(`${this.view}${online}${list.map((p) => [p.id, p.name, p.pfp, p.level, p.wins, p.losses, p.rank, p.crown, state(p)].join()).join('|')}`)) return
+    if (!this.fresh(`${this.view}${online}${online ? '' : this.offline().title}${list.map((p) => [p.id, p.name, p.pfp, p.level, p.wins, p.losses, p.rank, p.crown, state(p)].join()).join('|')}`)) return
     const top = this.box.querySelector('.people')?.scrollTop ?? 0
     this.box.innerHTML = `<header></header>`
     const b = plate('p-mini', ICONS.back, () => this.goBack())
@@ -159,7 +176,7 @@ export class Versus {
       }
       rows.append(row)
     }
-    if (!list.length) rows.append(el('p', 'off', !online ? 'Not connected yet. Trying again…' : friends ? 'None of your friends are in this gym yet. Invite them from the Bloxity menu and they will show up here.' : 'You are the only one here right now. Try a quick match.'))
+    if (!list.length) rows.append(el('p', 'off', !online ? this.offline().text : friends ? 'None of your friends are in this gym yet. Invite them from the Bloxity menu and they will show up here.' : 'You are the only one here right now. Try a quick match.'))
     this.box.append(rows)
     rows.scrollTop = top
   }

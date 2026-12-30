@@ -317,7 +317,11 @@ export function installOnline(game, ui) {
     if (session) hud.notice('Connection lost. Getting you back in…')
   })
   net.on('back', () => hud.notice(''))
-  net.on('hello', () => game.versus.update())
+  net.on('hello', () => {
+    // Still on the search screen from before the connection: join the queue now.
+    if (canPlay() && !searching && !session && game.mode === 'versus' && game.versus.isOpen && !game.versus.revealing && game.versus.view === 'search') search(true)
+    game.versus.update()
+  })
   net.on('free', () => {
     if (session && !watching) {
       session = null
@@ -346,6 +350,7 @@ export function installOnline(game, ui) {
   setTimeout(connect) // after the multiplayer screen exists
   return {
     online: canPlay,
+    stale: () => net.stale,
     quick: () => search(true),
     stop: () => search(false),
     bot: () => (canPlay() ? game.spar() : game.career(Math.min(store.profile.step, 19))),
