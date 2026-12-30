@@ -56,6 +56,8 @@ onModeChanged((mode) => {
 })
 
 export function update(camera, dt) {
+  // Dropped, not kept: the view must not jump when the window closes.
+  if (inputState.frozen) inputState.look.dx = inputState.look.dy = inputState.zoom = 0
   state.yaw -= inputState.look.dx * CAMERA.lookSensitivity * sensitivity
   state.pitch += inputState.look.dy * CAMERA.lookSensitivity * sensitivity
   inputState.look.dx = 0

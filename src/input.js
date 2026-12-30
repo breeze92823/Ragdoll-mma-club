@@ -10,6 +10,25 @@ export const inputState = {
   zoom: 0, // wheel notches since the camera last read them (+ = away)
   sprint: false,
   jump: false, // edge: cleared by player.js
+  frozen: false, // a window is open: the camera ignores look and zoom
+}
+
+// Everything that opens over the game and is clicked: panels, Daily Rewards, the video offer, the
+// death screen and challenge banners. A new window only needs its class added here.
+const WINDOWS = ['panel', 'daily', 'offer', 'fallen', 'banner'].map((c) => `#ui .${c}:not(.hidden)`).join(',')
+
+// While one is open the cursor is free and the camera holds still.
+function watchWindows() {
+  const check = () => {
+    const open = !!document.querySelector(WINDOWS)
+    if (open === inputState.frozen) return
+    inputState.frozen = open
+    if (!open) return
+    orbiting = false
+    if (isLocked()) document.exitPointerLock?.()
+  }
+  new MutationObserver(check).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] })
+  check()
 }
 
 // One wheel notch per WheelEvent.deltaMode (pixels, lines, pages), so a trackpad
@@ -26,7 +45,7 @@ const touch = { x: 0, z: 0, sprint: false }
 export const isLocked = () => !!canvas && document.pointerLockElement === canvas
 // Pointer lock can reject (sandboxed frame, post-Escape cooldown); that is not a fault.
 export function requestLock() {
-  if (!enabled || !canvas || isLocked()) return
+  if (!enabled || inputState.frozen || !canvas || isLocked()) return
   const r = canvas.requestPointerLock?.()
   if (r instanceof Promise) r.catch(() => {})
 }
@@ -73,8 +92,12 @@ export function setTouchSprint(on) {
 
 export function install(showMenu, canvasEl) {
   canvas = canvasEl
+  watchWindows()
   document.addEventListener('pointerlockchange', () => {
-    if (isLocked()) orbiting = false
+    if (!isLocked()) return
+    orbiting = false
+    // A window opened while the lock was still on its way.
+    if (inputState.frozen) document.exitPointerLock?.()
   })
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) return
@@ -95,7 +118,7 @@ export function install(showMenu, canvasEl) {
     recomputeMove()
   })
   window.addEventListener('pointerdown', (e) => {
-    if (!enabled) return
+    if (!enabled || inputState.frozen) return
     const onWorld = e.target === canvas
     if (e.button === 2 && !isLocked()) orbiting = true
     if (e.button === 0 && onWorld && e.pointerType === 'mouse') {
