@@ -1,14 +1,22 @@
 import { play } from '../audio.js'
-import { CUP, levelOf } from '../shared/economy.js'
+import { CUP, inCup, levelOf } from '../shared/economy.js'
+import { DIVISIONS, divisionOf, titleName } from '../shared/progress.js'
 import { store } from '../store.js'
 import { ICONS } from './art.js'
-import { el, esc } from './dom.js'
+import { button, el, esc } from './dom.js'
 import { clock, face, plate } from './home.js'
 
 export const cupText = ({ fight, of }) => `Rookie Cup · ${fight === of ? 'The final' : `Fight ${fight} of ${of}`}`
 export const rivalText = (r) => `Rival match · ${r.wins > r.losses ? 'You lead' : r.wins < r.losses ? 'They lead' : 'All square'} ${Math.max(r.wins, r.losses)}-${Math.min(r.wins, r.losses)}`
-// How far somebody is in the Rookie Cup, or null when it is over for them.
-export const cupOf = (p) => (p.cup < CUP.length ? { fight: p.cup + 1, of: CUP.length } : null)
+export const championText = (c, me) => (c.corner === me ? `Your streak of ${c.streak} is on the line` : `Gym champion · end their streak for $${c.bounty}`)
+// rank: points + 1 as the server shows them, 0 = not placed this season.
+export const divisionTag = (rank) => {
+  const d = rank ? DIVISIONS[divisionOf(rank - 1)] : null
+  return d ? `<em class="dv" style="--k:${d.color}">${d.name}</em>` : ''
+}
+const titleTag = (id) => (id ? `<i class="ttl">${esc(titleName(id))}</i>` : '')
+// How far somebody is in the Rookie Cup, or null when it is over or skipped.
+export const cupOf = (p) => (inCup(p) ? { fight: p.cup + 1, of: CUP.length } : null)
 export const cupPips = ({ fight, of }) => `<span class="cup-pips">${Array.from({ length: of }, (_, i) => `<i class="${i < fight - 1 ? 'on' : i === fight - 1 ? 'now' : ''}"></i>`).join('')}</span>`
 
 // The multiplayer screen: you on the red side, a question mark on the blue side, and in the middle
@@ -46,10 +54,10 @@ export class Versus {
   }
   mine() {
     const p = store.profile
-    return { name: this.myName?.() ?? 'You', pfp: this.myPfp?.() ?? '', level: levelOf(p.xp).level, wins: p.wins, losses: p.losses, draws: p.draws }
+    return { name: this.myName?.() ?? 'You', pfp: this.myPfp?.() ?? '', level: levelOf(p.xp).level, wins: p.wins, losses: p.losses, draws: p.draws, rank: p.seasonFights ? p.rp + 1 : 0, title: p.title }
   }
   tag(side, p) {
-    this.el.querySelector(side ? '.tag.r' : '.tag.l').innerHTML = p ? `${face(p.pfp)}<div><b>${esc(p.name)}</b><p>${p.level ? `<em class="lvb">Level ${p.level}</em>` : ''}<span>${p.wins ?? 0}-${p.losses ?? 0}${p.draws === undefined ? '' : `-${p.draws}`}</span></p></div>` : '<strong>?</strong>'
+    this.el.querySelector(side ? '.tag.r' : '.tag.l').innerHTML = p ? `${face(p.pfp)}<div><b>${esc(p.name)}</b>${titleTag(p.title)}<p>${p.level ? `<em class="lvb">Level ${p.level}</em>` : ''}${divisionTag(p.rank) || `<span>${p.wins ?? 0}-${p.losses ?? 0}${p.draws === undefined ? '' : `-${p.draws}`}</span>`}</p></div>` : '<strong>?</strong>'
   }
   goBack() {
     if (this.view === 'main') return this.on.back()
@@ -86,7 +94,7 @@ export class Versus {
     const online = this.on.online()
     const cup = online ? cupOf(store.profile) : null
     if (this.view === 'main') {
-      if (!this.fresh(`main${online}${cup?.fight}`)) return
+      if (!this.fresh(`main${online}${cup?.fight}${store.profile.cup < CUP.length}`)) return
       this.box.innerHTML = '<h2>Find a fight</h2>'
       const row = (cls, icon, name, sub, fn, i) => {
         const b = plate(cls, `${icon}<b>${name}<small>${sub}</small></b><u class="go">${ICONS.arrow}</u>`, fn, i)
@@ -97,6 +105,7 @@ export class Versus {
       row('f-blue', ICONS.people, 'From server', 'Pick someone in this gym', () => this.go('server'), 2)
       row('f-grey', ICONS.friends, 'VS friend', 'Friends in this gym', () => this.go('friends'), 4)
       if (!online) this.box.append(el('p', 'off', 'Not connected yet. Trying again in the background…'))
+      else this.cupSwitch(cup)
       return
     }
     if (this.view === 'search') {
@@ -105,9 +114,22 @@ export class Versus {
       this.box.innerHTML = `<h2>${online ? 'Looking for an opponent' : 'No connection'}</h2>${online ? '<div class="radar"><i></i><i></i><i></i><span class="since">0:00</span></div>' : ''}<p class="off">${online ? (bot ? 'No good match yet. Spar with a bot at your level while we keep looking?' : 'Finding someone near your level.') : 'Online fights are not available right now. You can still fight a bot.'}</p>${cup ? `<p class="cup-line">${cupText(cup)}</p>${cupPips(cup)}` : ''}`
       if (bot) this.box.append(plate('f-gold', `${ICONS.bot}<b>${online ? 'Spar with a bot' : 'Fight a bot'}</b><u class="go">${ICONS.arrow}</u>`, () => this.on.bot(), 2))
       this.box.append(plate('f-grey', `${ICONS.back}<b>Cancel</b>`, () => this.goBack()))
+      if (cup) this.cupSwitch(cup)
       return
     }
     this.drawPeople(online)
+  }
+  // Nobody has to play the Rookie Cup. Skipping keeps what was reached, so it can be picked up again.
+  cupSwitch(cup) {
+    if (store.profile.cup >= CUP.length) return
+    const b = button(cup ? 'Skip the Rookie Cup' : 'Back to the Rookie Cup', 'cup-skip', async () => {
+      b.disabled = true
+      const r = await store.act('skipCup', { off: !!cup })
+      if (r.ok) this.notice(cup ? 'Rookie Cup skipped. You can come back to it here.' : 'Welcome back to the Rookie Cup')
+      else b.disabled = false
+      this.update()
+    })
+    this.box.append(b)
   }
   fresh(key) {
     if (this.key === key) return false
@@ -119,7 +141,7 @@ export class Versus {
     const now = performance.now()
     const list = online ? this.on.people(friends) : []
     const state = (p) => (p.fight ? 'watch' : (this.invited.get(p.id) ?? 0) > now ? 'sent' : p.busy ? 'busy' : 'free')
-    if (!this.fresh(`${this.view}${online}${list.map((p) => [p.id, p.name, p.pfp, p.level, p.wins, p.losses, state(p)].join()).join('|')}`)) return
+    if (!this.fresh(`${this.view}${online}${list.map((p) => [p.id, p.name, p.pfp, p.level, p.wins, p.losses, p.rank, p.crown, state(p)].join()).join('|')}`)) return
     const top = this.box.querySelector('.people')?.scrollTop ?? 0
     this.box.innerHTML = `<header></header>`
     const b = plate('p-mini', ICONS.back, () => this.goBack())
@@ -128,7 +150,7 @@ export class Versus {
     const rows = el('div', 'people')
     for (const p of list) {
       const s = state(p)
-      const row = el('div', 'person', `<div class="card1">${face(p.pfp)}<div><b>${esc(p.name)}</b><p><em class="lvb">Level ${p.level}</em><span>${p.wins}-${p.losses}</span></p></div></div>`)
+      const row = el('div', 'person', `<div class="card1">${face(p.pfp)}<div><b>${p.crown ? '👑 ' : ''}${esc(p.name)}</b><p><em class="lvb">Level ${p.level}</em><span>${p.wins}-${p.losses}</span>${divisionTag(p.rank)}</p></div></div>`)
       if (s === 'watch') row.append(plate('i-red', `${ICONS.eye}<b>Watch</b>`, () => this.on.watch(p.fight)))
       else {
         const act = plate(s === 'free' ? 'i-blue' : 'i-grey', `${ICONS.plane}<b>${s === 'sent' ? 'Invited' : s === 'busy' ? 'Busy' : 'Invite'}</b>`, () => this.invite(p))

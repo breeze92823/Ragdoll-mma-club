@@ -1,4 +1,5 @@
 import { TICK_RATE } from '../shared/moves.js'
+import { DIVISIONS, divisionOf } from '../shared/progress.js'
 import { play } from '../audio.js'
 import { button, countUp, el, esc, money } from './dom.js'
 
@@ -82,7 +83,7 @@ export class Cards {
       <header><h2>${head}</h2><p>${METHOD[state.result.method]} · ROUND ${state.result.round} · ${time(state.result.time)}</p></header>
       <div class="cols"><section class="stats"><div class="who"><span class="${me ? 'blue' : 'red'}">${esc(people[me].name)}</span><span class="${me ? 'red' : 'blue'}">${esc(people[1 - me].name)}</span></div>
       ${rows.map(([k, x, y, u = '']) => `<div class="row"><b class="${x > y ? 'hi' : ''}">${Math.round(x)}${u}</b><span>${k}<i><u style="width:${(x / (x + y || 1)) * 100}%"></u></i></span><b class="${y > x ? 'hi' : ''}">${Math.round(y)}${u}</b></div>`).join('')}</section>
-      <section class="earn"><div class="lines"></div><div class="total"><span>CASH</span><b>$0</b></div><div class="xp"><div><span>LEVEL <b class="lv">1</b></span><span class="gain"></span></div><i><u></u></i></div><p class="note"></p></section></div><footer></footer>`)
+      <section class="earn"><div class="lines"></div><div class="total"><span>CASH</span><b>$0</b></div><div class="xp"><div><span>LEVEL <b class="lv">1</b></span><span class="gain"></span></div><i><u></u></i></div><div class="more"></div><p class="note"></p></section></div><footer></footer>`)
     n.querySelector('.note').textContent = note ?? ''
     n.querySelector('footer').append(...buttons)
     this.fill(n, res)
@@ -95,7 +96,15 @@ export class Cards {
     const lines = n.querySelector('.lines')
     lines.innerHTML = res.lines.map((l, i) => `<div style="animation-delay:${0.15 + i * 0.16}s"><span>${esc(l.label)}</span><b>+${money(l.cash)}</b></div>`).join('')
     countUp(n.querySelector('.total b'), res.cash, { time: 700 + res.lines.length * 160, format: money, sound: 'coin' })
-    n.querySelector('.gain').textContent = `+${res.xp} XP`
+    n.querySelector('.gain').textContent = `+${res.xp} XP${res.doubleXp ? ` · 2x${res.doubleXp.left ? `, ${res.doubleXp.left} left today` : ''}` : ''}`
+    const more = []
+    if (res.rank) {
+      const d = DIVISIONS[divisionOf(res.rank.to)]
+      const gain = res.rank.to - res.rank.from
+      more.push(`<p style="--k:${d.color}"><b>${d.name}</b> ${res.rank.to} points <em>${gain >= 0 ? '+' : ''}${gain}</em></p>`)
+    }
+    if (res.better) more.push(`<p class="better"><b>Better than usual</b> ${esc(res.better)}</p>`)
+    n.querySelector('.more').innerHTML = more.join('')
     const lv = n.querySelector('.lv')
     const bar = n.querySelector('.xp u')
     lv.textContent = res.before.level

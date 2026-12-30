@@ -1,9 +1,10 @@
 import { store } from '../store.js'
 import { play } from '../audio.js'
 import * as bloxity from '../bloxity.js'
-import { CUP, DAILY, FIRST_WIN, PASS, PASS_STEP, UPGRADES, levelOf, passTier } from '../shared/economy.js'
+import { CUP, DAILY, FIRST_WIN, PASS, PASS_STEP, UPGRADES, levelOf, inCup, passTier, utcDay } from '../shared/economy.js'
 import { ART, FACE, ICONS, LOGO, coin } from './art.js'
 import { LADDER } from '../shared/ladder.js'
+import { BACK, DIVISIONS, PRESTIGE, divisionOf, isBack } from '../shared/progress.js'
 import { button, countUp, el, esc, money } from './dom.js'
 
 // The main menu around the 3D fighter, the Daily Rewards window, and the coins that fly to the
@@ -28,11 +29,14 @@ export function plate(cls, html, fn, i = 0) {
 
 // What to do next, one thing at a time: { text, sub, done 0..1, go: a name in Home's `on` }.
 export function nextGoal(p) {
-  if (p.cup < CUP.length) return { text: 'Rookie Cup', sub: p.cup === CUP.length - 1 ? 'Win the final' : `Fight ${p.cup + 1} of ${CUP.length}`, done: p.cup / CUP.length, go: 'fight' }
+  if (inCup(p)) return { text: 'Rookie Cup', sub: p.cup === CUP.length - 1 ? 'Win the final' : `Fight ${p.cup + 1} of ${CUP.length}`, done: p.cup / CUP.length, go: 'fight' }
+  if (isBack(p, utcDay(Date.now())) && !p.backClaimed.includes('mission')) return { text: 'Welcome back!', sub: p.backFights >= BACK.fights || !p.backClaimed.includes('gift') ? 'Your gift is waiting' : `Finish ${BACK.fights - p.backFights} more: ${what(BACK.mission)}`, done: Math.min(1, p.backFights / BACK.fights), go: p.backClaimed.includes('gift') && p.backFights < BACK.fights ? 'fight' : 'missions' }
   if (Object.keys(UPGRADES).every((u) => !p.up[u])) return { text: 'Train your first skill', sub: 'In Fighter, under Training', done: 0, go: 'fighter' }
   if (!p.firstWin) return { text: 'Beat another player online', sub: p.onlineWins ? 'Claim your reward' : what(FIRST_WIN), done: Math.min(1, p.onlineWins), go: p.onlineWins ? 'missions' : 'fight' }
   if (p.step < LADDER.length) return { text: `Beat ${LADDER[p.step].name}`, sub: `Career fight ${p.step + 1} of ${LADDER.length}`, done: p.step / LADDER.length, go: 'career' }
-  return null
+  if (p.prestige < PRESTIGE.length) return { text: 'Go for prestige', sub: PRESTIGE[p.prestige].name, done: 1, go: 'career' }
+  const next = DIVISIONS[divisionOf(p.rp) + 1]
+  return next ? { text: `Reach ${next.name}`, sub: `${next.from - p.rp} points to go`, done: p.rp / next.from, go: 'ranked' } : null
 }
 // Tomorrow's daily reward, once today's has been taken.
 export function tomorrow(p) {
@@ -58,9 +62,9 @@ export class Home {
       return b
     }
     add('fight', 'Fight', ICONS.glove, 0).firstChild.insertAdjacentHTML('beforeend', `<u class="go">${ICONS.go}</u>`)
-    const ranked = plate('p-ranked soon', `${ICONS.trophy}<b>Ranked</b><em>Coming soon</em>`, () => on.ranked(), 1)
-    ranked.style.setProperty('--i', 1)
-    nav.append(ranked)
+    const ranked = add('ranked', 'Ranked', ICONS.trophy, 1)
+    this.division = el('em')
+    ranked.firstChild.append(this.division)
     add('career', 'Career', ICONS.career, 2)
     add('fighter', 'Fighter', ICONS.fighter, 3)
     add('missions', 'Missions', ICONS.target, 4)
@@ -139,6 +143,9 @@ export class Home {
     this.pass.querySelector('.ptier u').style.transform = `scaleX(${tier >= PASS.length ? 1 : (p.passXp - tier * PASS_STEP) / PASS_STEP})`
     this.pass.querySelector('.ptier small').textContent = `Tier ${tier}`
     this.note.textContent = store.saved ? '' : store.remote ? 'Playing as a guest: sign in to keep your progress.' : 'Offline: progress will not be saved.'
+    const d = DIVISIONS[divisionOf(p.rp)]
+    this.division.textContent = p.seasonFights ? d.name : `Season ${p.season}`
+    this.division.style.background = p.seasonFights ? d.color : ''
     const goal = nextGoal(p)
     this.goalGo = goal?.go
     this.goal.classList.toggle('hidden', !goal)

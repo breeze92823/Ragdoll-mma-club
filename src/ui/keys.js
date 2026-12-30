@@ -1,5 +1,5 @@
-// How every control is drawn and named, for keyboard and touch. Used by the tutorial and by the
-// "Learn" panel, so both always say the same. The keys themselves are in fight/controls.js.
+// How every control is drawn and named, for keyboard and touch. Used by the tutorial, the
+// "Learn" panel and the list beside a fight (keyPanel.js), so all always say the same. The keys themselves are in fight/controls.js.
 const mouse = (right) => `<svg class="mouse" viewBox="0 0 30 42" role="img" aria-label="${right ? 'Right' : 'Left'} mouse button"><rect x="2" y="2" width="26" height="38" rx="13" fill="#14161d" stroke="#fff" stroke-width="2.5"/><path d="${right ? 'M15 3.5a11.5 11.5 0 0 1 11.5 11.5v3H15z' : 'M15 3.5A11.5 11.5 0 0 0 3.5 15v3H15z'}" fill="#f6c445"/><path d="M15 3v15M3 18h24" stroke="#fff" stroke-width="2"/></svg>`
 const key = (k) => `<kbd>${k}</kbd>`
 const or = '<i>or</i>'

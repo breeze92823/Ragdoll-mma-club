@@ -14,7 +14,7 @@ const v = new Vector3()
 const SILENT = new Proxy({}, { get: () => () => {} })
 
 export class Show {
-  // parts: { stage, arena, cam, effects, fighters, referee, hud, cards, touchUi }
+  // parts: { stage, arena, cam, effects, fighters, referee, hud, cards, touchUi, keyPanel }
   constructor(parts) {
     Object.assign(this, parts)
     this.timers = []
@@ -78,6 +78,7 @@ export class Show {
     this.onStop?.()
     setFightControls(false)
     this.touchUi.show(false)
+    this.keyPanel.show(false)
     this.hud.hide()
     this.cards.showSkip(null)
     this.cards.clear()
@@ -149,6 +150,7 @@ export class Show {
     audio.music('fight')
     setFightControls(!match.spectator)
     this.touchUi.show(!match.spectator)
+    this.keyPanel.show(!match.spectator)
     match.onStart?.(fight)
 
     for (;;) {
@@ -168,6 +170,7 @@ export class Show {
     const state = session.state
     setFightControls(false)
     this.touchUi.show(false)
+    this.keyPanel.show(false)
     this.hud.message('')
     match.onEnd?.(state)
 

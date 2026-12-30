@@ -37,7 +37,7 @@ const NOTCH_PER_DELTA = [1 / 100, 1 / 3, 1]
 
 const held = new Set()
 const keyActions = new Map() // code -> fn, for one-shot keys (mode toggle, respawn...)
-let enabled = true // off during fights and menus (fight/controls.js takes over)
+let enabled = false // on only in the gym: menus, fights and results need the cursor
 let orbiting = false // right-drag fallback where pointer lock is refused
 let canvas = null
 const touch = { x: 0, z: 0, sprint: false }
@@ -94,10 +94,11 @@ export function install(showMenu, canvasEl) {
   canvas = canvasEl
   watchWindows()
   document.addEventListener('pointerlockchange', () => {
-    if (!isLocked()) return
+    if (!document.pointerLockElement) return
     orbiting = false
-    // A window opened while the lock was still on its way.
-    if (inputState.frozen) document.exitPointerLock?.()
+    // Nothing may hold the cursor outside the gym or under a window: a lock can land late, and
+    // Bloxity takes it again by itself when its menu closes.
+    if (!enabled || inputState.frozen) document.exitPointerLock?.()
   })
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) return

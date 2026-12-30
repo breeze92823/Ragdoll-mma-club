@@ -1,7 +1,10 @@
 import { CLASSES, LADDER, ladderAt } from '../shared/ladder.js'
 import {
-  CRATE_PRICE, CUP, FIRST_WIN, ITEMS, PASS, PASS_STEP, RARITIES, SLOTS, SPIN, UPGRADES, UPGRADE_MAX, challengesOf, item, levelOf, passTier, upgradeCost,
+  CRATE_PRICE, CUP, FIRST_WIN, ITEMS, PASS, PASS_STEP, RARITIES, SLOTS, SPIN, UPGRADES, UPGRADE_MAX, challengesOf, item, levelOf, passTier, upgradeCost, utcDay,
 } from '../shared/economy.js'
+import {
+  BACK, DIVISIONS, MASTERY, PRESTIGE, PRESTIGE_GIFT, TITLES, WEEK_DAYS, WEEK_GOALS, divisionOf, inFirstWeek, isBack, passOf, seasonEnds, seasonName,
+} from '../shared/progress.js'
 import { STYLES } from '../shared/bot.js'
 import { store } from '../store.js'
 import { play } from '../audio.js'
@@ -31,6 +34,14 @@ const PIC = { gloves: glove, shorts, wraps, walkout: fx, ko: fx, pose }
 const pic = (i) => PIC[i.slot](i)
 const rewardText = (r) => [r.cash && money(r.cash), r.crates && `${r.crates} crate${r.crates > 1 ? 's' : ''}`, r.item && item(r.item).name].filter(Boolean).join(' + ')
 const WHY = { cash: 'Not enough Cash. Win a fight!', owned: 'You already own this.', locked: 'Not unlocked yet.', max: 'Fully trained.', none: 'None left.', loading: 'Still loading your progress.', save: 'Could not save. Nothing was spent.', offline: 'Connection lost. Nothing was spent.' }
+
+// Prizes are shown in the shop while they can still be won.
+const canWin = (p, i) => i.prize === 'MASTERY' || (i.prize === 'ROOKIE CUP' ? p.cup < CUP.length : passOf(p.season).some((r) => r.item === i.id))
+const today = () => utcDay(Date.now())
+const weekReady = (p) => inFirstWeek(p, today()) && WEEK_GOALS.some((g) => g.have(p) >= g.goal && !p.weekClaimed.includes(g.id))
+const backReady = (p) => isBack(p, today()) && (!p.backClaimed.includes('gift') || (p.backFights >= BACK.fights && !p.backClaimed.includes('mission')))
+const masteryReady = (p) => MASTERY.some((m) => m.goals.some((g, i) => m.have(p) >= g && !p.masteryClaimed.includes(`${m.id}:${i}`)))
+const inDays = (ms) => { const d = Math.max(1, Math.ceil(ms / 86_400_000)); return `${d} day${d > 1 ? 's' : ''}` }
 
 export class Menu {
   // on: { fight(), career(step), tutorial(), practice() }
@@ -93,10 +104,10 @@ export class Menu {
     const missions = challengesOf(p.challengeDay).some((c) => (p.challenge[c.id] ?? 0) >= c.goal && !p.challengeClaimed.includes(c.id))
     const train = Object.keys(UPGRADES).some((u) => p.up[u] < UPGRADE_MAX && p.cash >= upgradeCost(p.up[u]))
     dot('daily', dailyReady(p))
-    const firstWin = p.onlineWins > 0 && !p.firstWin
+    const firstWin = (p.onlineWins > 0 && !p.firstWin) || weekReady(p) || backReady(p)
     dot('missions', missions || firstWin || p.spins > 0)
     dot('train', train)
-    this.onDots?.({ missions: missions || firstWin, fighter: train })
+    this.onDots?.({ missions: missions || firstWin, fighter: train || masteryReady(p), ranked: !!p.prize, career: p.step >= LADDER.length && p.prestige < PRESTIGE.length })
     this.sub.textContent = 'Fight other players'
     this.saveNote.textContent = store.saved ? '' : store.remote ? 'Playing as a guest: sign in to keep your progress.' : 'Offline: progress will not be saved.'
     if (this.isOpen && !this.busy) this.draw()
@@ -186,10 +197,17 @@ export class Menu {
       })
       return s
     })
-    this.frame('Career', body, `<p class="lead">Beat all ${LADDER.length}. Every fighter plays by the same rules as you.</p>`)
+    const next = PRESTIGE[p.prestige]
+    if (p.step >= LADDER.length && next) {
+      const row = el('div', 'foe next', `<div><b>Prestige ${p.prestige + 1}</b><small>Start the career again against better fighters for the ${next.name.toLowerCase()}. Your Cash, gear and training stay. You get ${rewardText(PRESTIGE_GIFT)}.</small></div>`)
+      row.append(button('Prestige', 'gold', () => this.do('prestige', {}, () => (play('levelUp'), this.toast(`${next.name}! The career starts again.`), this.on.reward?.()))))
+      body.unshift(row)
+    }
+    const belt = PRESTIGE[p.prestige - 1]
+    this.frame('Career', body, `${belt ? `<p class="champ-title" style="color:${belt.color}">Prestige ${p.prestige} · ${belt.name}</p>` : ''}<p class="lead">Beat all ${LADDER.length}. Every fighter plays by the same rules as you.</p>`)
     // Not scrollIntoView: that also scrolls the page around the panel.
-    const next = this.panel.querySelector('.foe.next')
-    if (next) this.panel.scrollTop = next.offsetTop - this.panel.clientHeight / 2
+    const at = this.panel.querySelector('.foe.next')
+    if (at) this.panel.scrollTop = at.offsetTop - this.panel.clientHeight / 2
   }
 
   shopTabs(p) {
@@ -208,7 +226,7 @@ export class Menu {
   draw_shop(p) {
     const tabs = this.shopTabs(p)
     const grid = el('div', 'grid')
-    for (const i of ITEMS.filter((x) => x.slot === this.shopSlot && (!x.prize || p.owned.includes(x.id) || p.cup < CUP.length))) {
+    for (const i of ITEMS.filter((x) => x.slot === this.shopSlot && (!x.prize || p.owned.includes(x.id) || canWin(p, x)))) {
       const owned = p.owned.includes(i.id)
       const on = p.gear[i.slot] === i.id
       const c = el('div', `card ${on ? 'on' : ''}`, `<div class="pic" style="--k:${RARITIES[i.rarity].color}">${pic(i)}</div><b>${esc(i.name)}</b><small style="color:${RARITIES[i.rarity].color}">${RARITIES[i.rarity].name}</small>`)
@@ -239,7 +257,7 @@ export class Menu {
       else c.append(button('Get more', '', () => ((this.shopSlot = slot), this.open('shop'))))
       gear.append(c)
     }
-    this.frame('Fighter', [...(p.cupWon ? [el('p', 'champ-title', 'Rookie Cup champion')] : []), stats, gear, el('h3', '', 'Training'), ...this.upgradeRows(p)])
+    this.frame('Fighter', [...(p.cupWon ? [el('p', 'champ-title', 'Rookie Cup champion')] : []), stats, button(`Mastery and titles${masteryReady(p) ? ' · rewards waiting' : ''}`, 'gold', () => this.open('mastery')), gear, el('h3', '', 'Training'), ...this.upgradeRows(p)])
   }
   draw_train(p) {
     this.frame('Train', this.upgradeRows(p), '<p class="lead">Each level is worth 3% in career fights. Online the effect is capped at 10%, so skill decides.</p>')
@@ -306,14 +324,14 @@ export class Menu {
     const tier = passTier(p)
     const into = p.passXp - tier * PASS_STEP
     const list = el('div', 'tiers')
-    PASS.forEach((r, i) => {
+    passOf(p.season).forEach((r, i) => {
       const got = p.passClaimed.includes(i)
       const c = el('div', `tier ${got ? 'got' : i < tier ? 'ready' : ''}`, `<small>${i + 1}</small>${r.item ? pic(item(r.item)) : `<strong>${r.cash ? '$' : '📦'}</strong>`}<b>${esc(rewardText(r))}</b>`)
       if (i < tier && !got) c.append(button('Claim', 'gold', () => this.do('claimPass', { tier: i }, () => (play('levelUp', { gain: 0.5 }), r.cash && this.coins(c), this.on.gear?.()))))
       else c.append(el('span', 'tag dim', got ? 'CLAIMED' : `${(i + 1) * PASS_STEP} XP`))
       list.append(c)
     })
-    this.frame('Fight Pass', [list], `<p class="lead">Free for everyone. Fight to fill it.</p><div class="passbar"><span>Tier ${tier} / ${PASS.length}</span><i class="bar"><u style="width:${tier >= PASS.length ? 100 : (into / PASS_STEP) * 100}%"></u></i></div>`)
+    this.frame('Fight Pass', [list], `<p class="lead">Season ${p.season}: ${seasonName(p.season)}. Free for everyone, new again in ${inDays(seasonEnds(p.season) - Date.now())}.</p><div class="passbar"><span>Tier ${tier} / ${PASS.length}</span><i class="bar"><u style="width:${tier >= PASS.length ? 100 : (into / PASS_STEP) * 100}%"></u></i></div>`)
     const ready = list.querySelector('.ready')
     if (ready) list.scrollLeft = ready.offsetLeft - list.clientWidth / 2
   }
@@ -329,8 +347,65 @@ export class Menu {
     this.frame(this.fresh ? 'You’re ready!' : 'How to fight', this.fresh ? [row, list, tips] : [list, tips, row])
   }
 
+  // One goal with its bar: the reward, a button once it is reached, or DONE.
+  goalRow(text, have, goal, give, got, action, args, sub) {
+    const n = Math.min(goal, Math.floor(have))
+    const row = el('div', 'up', `<div><b>${esc(text)}</b><small>${sub ?? `${n} / ${goal}`}</small><i class="bar"><u style="width:${(n / goal) * 100}%"></u></i></div>`)
+    if (got) row.append(el('span', 'tag dim', 'DONE'))
+    else if (n >= goal) row.append(button(rewardText(give), 'gold', () => {
+      const at = row.getBoundingClientRect()
+      this.do(action, args, (r) => (play('claim'), r.got?.cash && this.coins({ getBoundingClientRect: () => at }), this.on.gear?.()))
+    }))
+    else row.append(el('span', 'tag', rewardText(give)))
+    return row
+  }
+  draw_mastery(p) {
+    const rows = MASTERY.map((m) => {
+      const have = m.have(p)
+      const open = m.goals.findIndex((_, i) => !p.masteryClaimed.includes(`${m.id}:${i}`))
+      const i = open < 0 ? 2 : open
+      const give = i === 1 ? `${rewardText(m.gives[1])} and the title “${m.title}”` : rewardText(m.gives[i])
+      return this.goalRow(m.name, have, m.goals[i], m.gives[i], open < 0, 'claimMastery', { id: m.id, tier: i }, `${m.text}: ${Math.floor(have)} / ${m.goals[i]} · Step ${i + 1} of 3 · ${give}`)
+    })
+    const titles = el('div', 'titles')
+    for (const t of [{ id: '', name: 'No title', how: '', have: () => true }, ...TITLES]) {
+      const ok = t.have(p)
+      const b = button(`${esc(t.name)}${ok ? '' : `<small>${esc(t.how)}</small>`}`, p.title === t.id ? 'gold' : '', () => this.do('setTitle', { id: t.id }, () => play('select')))
+      b.disabled = !ok
+      titles.append(b)
+    }
+    this.frame('Mastery', [...rows, el('h3', '', 'Your title'), el('p', 'lead', 'Everybody in the gym can see it.'), titles])
+  }
+  draw_ranked(p) {
+    const at = divisionOf(p.rp)
+    const d = DIVISIONS[at]
+    const next = DIVISIONS[at + 1]
+    const body = []
+    if (p.prize) body.push(this.goalRow(`Season ${p.prize[0]} is over: ${DIVISIONS[p.prize[1]].name}`, 1, 1, DIVISIONS[p.prize[1]].prize, false, 'claimSeason', {}, 'Your reward for the season'))
+    const done = next ? (p.rp - d.from) / (next.from - d.from) : 1
+    body.push(el('div', 'badge', `<b style="color:${d.color}">${p.seasonFights ? d.name : 'Not placed yet'}</b><span>${p.seasonFights ? `${p.rp} points${next ? ` · ${next.from - p.rp} to ${next.name}` : ''}` : 'Finish one quick match against another player'}</span><i class="bar"><u style="width:${done * 100}%;background:${d.color}"></u></i>`))
+    body.push(button('Find a fight', 'gold big', () => (this.close(), this.on.fight())))
+    const gym = this.on.gymRanks?.() ?? []
+    if (gym.length) body.push(el('h3', '', 'In this gym'), el('div', 'ranks', gym.map((r, i) => `<div class="${r.me ? 'me1' : ''}"><i>${i + 1}</i><b>${r.crown ? '👑 ' : ''}${esc(r.name)}</b><span style="color:${DIVISIONS[divisionOf(r.points)].color}">${DIVISIONS[divisionOf(r.points)].name}</span><em>${r.points}</em></div>`).join('')))
+    body.push(el('h3', '', 'Season rewards'), el('div', 'ranks', DIVISIONS.map((x, i) => `<div class="${i === p.peak && p.seasonFights ? 'me1' : ''}"><b style="color:${x.color}">${x.name}</b><span>${x.from}+ points</span><em>${esc(rewardText(x.prize))}</em></div>`).reverse().join('')))
+    if (p.badges.length) body.push(el('h3', '', 'Past seasons'), el('p', 'lead', p.badges.map(([s, i]) => `Season ${s}: ${DIVISIONS[i].name}`).reverse().join(' · ')))
+    this.frame('Ranked', body, `<p class="lead">Season ${p.season}: ${seasonName(p.season)} · ends in ${inDays(seasonEnds(p.season) - Date.now())}. Quick matches against players count. A division you reach stays yours all season; your best one is paid at the end.</p>`)
+  }
   draw_missions(p) {
-    const ch = el('div', 'chal', `<h3>Today’s challenges</h3><p class="lead">New ones in ${Math.floor(untilTomorrow() / 3600000)}h ${Math.floor(untilTomorrow() / 60000) % 60}m</p>`)
+    const ch = el('div', 'chal')
+    if (isBack(p, today())) {
+      ch.append(el('h3', '', 'Welcome back'))
+      ch.append(this.goalRow('A gift for coming back', 1, 1, BACK.gift, p.backClaimed.includes('gift'), 'claimBack', { id: 'gift' }))
+      ch.append(this.goalRow(`Finish ${BACK.fights} fights within ${BACK.days} days`, p.backFights, BACK.fights, BACK.mission, p.backClaimed.includes('mission'), 'claimBack', { id: 'mission' }))
+    }
+    if (inFirstWeek(p, today())) {
+      const left = p.born + WEEK_DAYS - today()
+      ch.append(el('h3', '', 'Your first week'), el('p', 'lead', left > 1 ? `${left} days left` : 'Last day'))
+      // What can be claimed first, what is done last.
+      const order = (g) => (p.weekClaimed.includes(g.id) ? 2 : g.have(p) >= g.goal ? 0 : 1)
+      for (const g of [...WEEK_GOALS].sort((a, b) => order(a) - order(b))) ch.append(this.goalRow(g.text, g.have(p), g.goal, g.give, p.weekClaimed.includes(g.id), 'claimWeek', { id: g.id }))
+    }
+    ch.append(el('h3', '', 'Today’s challenges'), el('p', 'lead', `New ones in ${Math.floor(untilTomorrow() / 3600000)}h ${Math.floor(untilTomorrow() / 60000) % 60}m`))
     if (!p.firstWin) {
       const n = Math.min(1, p.onlineWins)
       const row = el('div', 'up', `<div><b>Beat another player online</b><small>Once · win a quick match against a player in your gym</small><i class="bar"><u style="width:${n * 100}%"></u></i></div>`)

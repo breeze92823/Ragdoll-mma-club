@@ -292,6 +292,24 @@
 @keyframes says { 0%, 100% { opacity: 0; } 4%, 92% { opacity: 1; } }
 .fps { position: fixed; right: 6px; bottom: 4px; z-index: 30; font: 700 13px/1 system-ui, sans-serif; color: #7dff9a; background: #000a; padding: 3px 6px; pointer-events: none; }
 
+/* --- Keys beside a fight (keyPanel.js) --------------------------------------------------------- */
+.keypanel { --kw: 196px; position: absolute; right: calc(var(--safe-r) + 12px); bottom: calc(var(--safe-b) + 112px); width: var(--kw); display: flex; flex-direction: column; align-items: flex-end; }
+.touch-ui .keypanel { display: none; }
+.kp-list { width: 100%; padding: 6px 8px; background: rgba(8, 9, 13, 0.72); }
+.kp-list > div { display: grid; grid-template-columns: 88px 1fr; align-items: center; gap: 8px; height: 22px; }
+.kp-list b { font-size: 15px; line-height: 1; white-space: nowrap; text-transform: uppercase; }
+.kp-list .cap { justify-content: flex-end; min-height: 0; padding: 0; gap: 3px; } .kp-list .cap i { font-size: 12px; }
+.kp-list .cap kbd, .kp-toggle kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 4px; background: #f4f5f8; color: #14161d; font: 800 13px/1 var(--font); box-shadow: 0 2px 0 #8d93a3; }
+.kp-list .cap .mouse { width: 14px; height: 19px; }
+#ui .kp-toggle { min-height: 44px; padding: 0 14px; font-size: 15px; background: rgba(8, 9, 13, 0.72); }
+/* Pop-ups and speech on that side step out of its way. */
+.keys-on:not(.touch-ui) :is(.pops.r, .combo.r, .says.r) { right: calc(var(--safe-r) + 222px); }
+/* Wide screens: the free corner beside the health bars. Small windows: less of everything. */
+@media (min-width: 1430px) { .keypanel { bottom: calc(var(--safe-b) + 14px); } }
+.compact .keypanel { --kw: 172px; bottom: calc(var(--safe-b) + 76px); } .compact .kp-list { padding: 3px 6px; } .compact .kp-list > div { height: 17px; grid-template-columns: 78px 1fr; } .compact .kp-list b { font-size: 13px; }
+.compact .kp-list .cap kbd { min-width: 15px; height: 15px; font-size: 11px; padding: 0 4px; } .compact .kp-list .cap .mouse { width: 11px; height: 15px; }
+.portrait .keypanel { bottom: calc(var(--safe-b) + 12px); }
+
 /* --- Tutorial and controls ------------------------------------------------------------------- */
 .lesson { position: absolute; left: 50%; top: calc(var(--top) + 12px); transform: translateX(-50%); width: min(680px, calc(100vw - 24px)); padding: 4px 14px 6px; background: var(--panel); border-top: 6px solid var(--gold); text-align: center; z-index: 2; transition: border-color 0.15s; }
 .lesson header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 44px; }

@@ -9,7 +9,7 @@ import { player } from './player.js'
 import { store } from './store.js'
 import { unpackLook } from './avatar/build.js'
 import { button, el, esc } from './ui/dom.js'
-import { cupText, rivalText } from './ui/versus.js'
+import { championText, cupText, rivalText } from './ui/versus.js'
 
 // Everything that involves other people: finding a fight, challenges, rematches, spectating, the
 // lobby crowd, and what happens when the connection drops.
@@ -141,9 +141,9 @@ export function installOnline(game, ui) {
       game.menuStage.flurry()
       const card = (p, i) => {
         const x = net.players?.get(m.seats[i])
-        return { name: p.name, pfp: p.pfp, level: x?.level ?? 1, wins: x?.wins ?? 0, losses: x?.losses ?? 0 }
+        return { name: p.name, pfp: p.pfp, level: x?.level ?? 1, wins: x?.wins ?? 0, losses: x?.losses ?? 0, rank: x?.rank ?? 0, title: x?.title ?? '' }
       }
-      await game.versus.reveal(people.map(card), null, [m.cup && cupText(m.cup), m.rival && rivalText(m.rival)].filter(Boolean).join(' · '))
+      await game.versus.reveal(people.map(card), null, [m.champion && championText(m.champion, me), m.cup && cupText(m.cup), m.rival && rivalText(m.rival)].filter(Boolean).join(' · '))
       if (session !== s) return
     }
     game.setMode('fight')
@@ -265,16 +265,37 @@ export function installOnline(game, ui) {
     if (screenT <= 0) {
       screenT = 0.5
       const f = [...(net.room?.state?.fights?.values() ?? [])][0]
-      if (!f) lobby.gym.screen(null)
+      // The gym champion shares the screen with the live fights.
+      const st = net.room?.state
+      const champ = st?.champion ? st.players?.get(st.champion) : null
+      if (champ && (!f || Math.floor(performance.now() / 7000) % 2)) lobby.gym.screen([{ text: 'GYM CHAMPION', color: '#ffcf4a', size: 84 }, { text: champ.username.toUpperCase() }, { text: `${st.champStreak} WINS IN A ROW`, color: '#ff8a80', size: 70 }])
+      else if (!f) lobby.gym.screen(null)
       else {
         const n = (sid) => (net.players?.get(sid)?.username ?? '').toUpperCase()
         lobby.gym.screen([{ text: `LIVE · ROUND ${f.round} · ${f.clock}`, color: '#ff3a30', size: 74 }, { text: `${n(f.a)}  ${f.hpA}%`, color: '#ff8a80' }, { text: 'VS', size: 60 }, { text: `${n(f.b)}  ${f.hpB}%`, color: '#8ab4ff' }])
       }
     }
   }
+  net.on('dethroned', (m) => {
+    if (!game.idle) return
+    audio.play('roar', { gain: 0.5 })
+    menu.toast(`${m.by} ended ${m.name}’s streak of ${m.streak} and takes $${m.bounty}!`)
+  })
+  // Everybody placed this season who is in this gym, best first.
+  menu.on.gymRanks = () => {
+    const list = []
+    net.players?.forEach((p, id) => p.rank && list.push({ name: p.username, points: p.rank - 1, me: id === net.id, crown: net.room.state?.champion === id }))
+    return list.sort((a, b) => b.points - a.points).slice(0, 10)
+  }
+  let crowned = ''
   const known = new Set()
   net.on('players', (state) => {
     others.sync(state)
+    const champion = state.champion ?? ''
+    if (champion !== crowned) {
+      crowned = champion
+      if (champion && game.idle) menu.toast(champion === net.id ? 'You are the gym champion! Everybody wants your streak now.' : `${state.players?.get(champion)?.username ?? 'Somebody'} is the gym champion`)
+    }
     state.players?.forEach((p, id) => {
       if (id === net.id || known.has(id) || !p.username) return
       known.add(id)
@@ -335,7 +356,7 @@ export function installOnline(game, ui) {
       net.players?.forEach((p, id) => {
         if (id === net.id || !p.username || (friendsOnly && !game.friends?.has(p.userId))) return
         const live = p.busy && net.room.state?.fights?.has(p.busy)
-        list.push({ id, name: p.username, pfp: p.pfp, level: p.level, wins: p.wins, losses: p.losses, busy: p.busy === 'bot', fight: live ? p.busy : '' })
+        list.push({ id, name: p.username, pfp: p.pfp, level: p.level, wins: p.wins, losses: p.losses, rank: p.rank, crown: net.room.state?.champion === id, busy: p.busy === 'bot', fight: live ? p.busy : '' })
       })
       return list
     },

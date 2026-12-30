@@ -5,6 +5,7 @@ import { disposeAnimator, makeAnimator } from '../avatar/animator.js'
 import { EmotePlayer, applyClip, walkOf } from '../avatar/clips.js'
 import { label } from '../propkit.js'
 import * as bloxity from '../bloxity.js'
+import { titleName } from '../shared/progress.js'
 import { net } from './net.js'
 
 // The other players in the gym lobby: their own avatar, walk, emotes, name and chat bubbles.
@@ -29,7 +30,8 @@ export class RemotePlayers {
         v.look = look
         this.dress(v)
       }
-      const tag = `${p.username}|${p.level}`
+      const crowned = state.champion === id
+      const tag = `${p.username}|${p.level}|${p.title}|${crowned}`
       if (v.tagText !== tag) {
         v.tagText = tag
         if (v.tag) {
@@ -37,7 +39,7 @@ export class RemotePlayers {
           v.tag.material.map.dispose()
           v.tag.material.dispose()
         }
-        v.tag = label(`${p.username}  LV ${p.level}`, 0.26, { outlineWidth: 12 })
+        v.tag = label(`${crowned ? '👑 ' : ''}${p.username}  LV ${p.level}${p.title ? ` · ${titleName(p.title)}` : ''}`, 0.26, { outlineWidth: 12 })
         v.tag.position.y = TAG_Y
         v.group.add(v.tag)
       }

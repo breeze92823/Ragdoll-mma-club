@@ -16,6 +16,7 @@ import { Lobby } from './lobby.js'
 import { Show } from './show.js'
 import { store } from './store.js'
 import { LADDER, ladderAt } from './shared/ladder.js'
+import { DIVISIONS, careerLevel, divisionOf } from './shared/progress.js'
 import { item, modsFor } from './shared/economy.js'
 import { JAB } from './shared/moves.js'
 import { botFor } from './shared/replay.js'
@@ -33,6 +34,7 @@ import { installTutorial } from './tutorial.js'
 import { MenuStage } from './menuStage.js'
 import { installArt } from './ui/art.js'
 import { Home } from './ui/home.js'
+import { createKeyPanel } from './ui/keyPanel.js'
 import { Versus, cupText, identify } from './ui/versus.js'
 import './ui/ui.css'
 import './ui/home.css'
@@ -58,12 +60,8 @@ export function createGame(stage) {
       menuStage.flurry(true)
       game.multiplayer()
     },
-    ranked: () => {
-      audio.play('denied')
-      menu.toast('Ranked fights are coming soon')
-    },
     gym: () => game.wipe(() => game.gym()),
-    career: open('career'), fighter: open('fighter'), missions: open('missions'), learn: open('learn'), shop: open('shop'), pass: open('pass'), daily: open('daily'), spin: open('missions'),
+    ranked: open('ranked'), career: open('career'), fighter: open('fighter'), missions: open('missions'), learn: open('learn'), shop: open('shop'), pass: open('pass'), daily: open('daily'), spin: open('missions'),
   })
   menu.onDots = (d) => {
     for (const [id, on] of Object.entries(d)) home.dot(id, on)
@@ -71,6 +69,7 @@ export function createGame(stage) {
   menu.refresh(store.profile)
   const hud = new Hud(ui)
   const touchUi = createFightTouch(ui)
+  const keyPanel = createKeyPanel(ui)
   const cards = new Cards(ui)
   const arena = createArena(stage.renderer)
   const cam = new FightCamera(stage.camera)
@@ -81,7 +80,7 @@ export function createGame(stage) {
   fighters[1].setCharacter(buildDefaultCharacter(), DEFAULT_GEAR.blue)
   referee.setCharacter(buildDefaultCharacter(), null)
   const menuStage = new MenuStage({ stage, arena, effects, fighters, referee })
-  const show = new Show({ stage, arena, cam, effects, fighters, referee, hud, cards, touchUi })
+  const show = new Show({ stage, arena, cam, effects, fighters, referee, hud, cards, touchUi, keyPanel })
   lobby.onAction = (a) => menu.setAction(a)
 
   // Keep both fighters inside what the HUD, Bloxity's bars and the thumbs leave free.
@@ -322,7 +321,7 @@ export function createGame(stage) {
       let session = null
       const state = await show.run({
         people, me: 0, full, note: title ? 'TITLE FIGHT' : sparring ? 'SPARRING' : cup ? (setup.fight === setup.of ? 'ROOKIE CUP FINAL' : 'ROOKIE CUP') : '',
-        session: () => (session = new LocalSession({ seed, modsA: mods, bot: botFor(step, seed, setup?.level), revives: setup?.revives ?? 0 })),
+        session: () => (session = new LocalSession({ seed, modsA: mods, bot: botFor(step, seed, setup ? setup.level : careerLevel(step, store.profile.prestige)), revives: setup?.revives ?? 0 })),
         onStart: (f) => this.onFightStart?.(f, { bot: true }),
         onEnd: (s) => this.onFightEnd?.(s, { bot: true }),
         fallen: (f) => this.fallen?.(f, session),
@@ -352,7 +351,7 @@ export function createGame(stage) {
       if (!n.isConnected || !res) return
       cards.fill(n, res)
       if (res.cup?.again) n.querySelector('.note').textContent = 'So close! The final is still yours to win: go again.'
-      if (!res.levels.length && !res.belt && !res.cup?.got) return
+      if (!res.levels.length && !res.belt && !res.cup?.got && !res.rank?.up) return
       await new Promise((r) => setTimeout(r, 2300))
       if (!n.isConnected) return
       if (res.belt) {
@@ -364,6 +363,7 @@ export function createGame(stage) {
         if (champion) audio.play('roar')
         await cards.levelUp(champion ? 'CHAMPION' : `${fight} of ${of}`, { ...got, item: got.item && item(got.item).name }, 'ROOKIE CUP')
       }
+      if (res.rank?.up) await cards.levelUp(DIVISIONS[divisionOf(res.rank.to)].name, {}, 'NEW DIVISION')
       for (const l of res.levels) await cards.levelUp(`Level ${l.level}`, l)
     },
 

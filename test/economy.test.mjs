@@ -15,7 +15,7 @@ test('a win by knockout pays about the reference amounts', () => {
   const r = E.settleFight(p, fightState(), 0, { now: NOW })
   assert.equal(r.lines[0].cash, 240)
   assert.equal(r.lines[1].cash, 60)
-  assert.ok(r.xp >= 100 && r.xp <= 125, String(r.xp))
+  assert.ok(r.xp >= 200 && r.xp <= 250 && r.doubleXp.left === 2, String(r.xp)) // the first fights of a day count double
   assert.equal(p.cash, 300 + r.cash + r.levels.reduce((n, l) => n + l.cash, 0))
 })
 test('fighting the same person again and again pays a part of everything, once', () => {
@@ -39,6 +39,19 @@ test('the Rookie Cup pays every finished fight once, and its final has to be won
   assert.ok(p.cupWon && p.owned.includes('sh-rookie'))
   assert.equal(go({}), null)
   assert.deepEqual([E.readProfile(p, NOW).cup, E.readProfile({ fights: 9 }, NOW).cup, E.readProfile({ fights: 1 }, NOW).cup], [5, 5, 0])
+})
+test('the Rookie Cup can be skipped and picked up again where it was', () => {
+  const p = fresh()
+  const go = () => E.settleFight(p, fightState(), 0, { now: NOW, cup: true }).cup
+  const skip = (off) => E.act(p, { type: 'skipCup', off }, NOW).ok
+  go()
+  assert.ok(skip(true) && !E.inCup(p))
+  assert.equal(go(), null)
+  assert.ok(E.readProfile(JSON.parse(JSON.stringify(p)), NOW).cupOff)
+  assert.ok(skip(false))
+  assert.equal(go().fight, 2)
+  p.cup = E.CUP.length
+  assert.equal(skip(true), false)
 })
 test('the first win against a player pays once, and cup prizes are never sold', () => {
   const p = fresh()
@@ -135,6 +148,15 @@ test('a damaged save loads clean', () => {
   assert.equal(p.gear.gloves, 'gl-red')
   assert.ok(p.owned.includes('gl-gold') && !p.owned.includes('nope'))
   assert.deepEqual(E.readProfile(JSON.parse(JSON.stringify(p)), NOW), p)
+})
+test('hiding the list of keys is remembered, and only as yes or no', () => {
+  const p = fresh()
+  assert.equal(p.hideKeys, false)
+  assert.ok(E.act(p, { type: 'hideKeys', on: true }, NOW).ok)
+  assert.equal(E.readProfile(JSON.parse(JSON.stringify(p)), NOW).hideKeys, true)
+  for (const on of [undefined, null, 1, 'x', {}]) assert.equal(E.act(p, { type: 'hideKeys', on }, NOW).ok, false)
+  assert.equal(p.hideKeys, true)
+  assert.ok(E.act(p, { type: 'hideKeys', on: false }, NOW).ok && !p.hideKeys)
 })
 test('nothing in the game costs anything but Cash', () => {
   assert.ok(!/gem|robux/i.test(JSON.stringify([E.ITEMS, E.PASS, E.DAILY, E.SPIN, E.VIDEO_ITEMS])))
