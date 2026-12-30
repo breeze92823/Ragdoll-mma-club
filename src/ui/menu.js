@@ -1,22 +1,25 @@
 import { CLASSES, LADDER, ladderAt } from '../shared/ladder.js'
 import {
-  CRATE_PRICE, DAILY, ITEMS, PASS, PASS_STEP, RARITIES, SLOTS, SPIN, UPGRADES, UPGRADE_MAX, challengesOf, item, levelOf, passTier, upgradeCost,
+  CRATE_PRICE, ITEMS, PASS, PASS_STEP, RARITIES, SLOTS, SPIN, UPGRADES, UPGRADE_MAX, challengesOf, item, levelOf, passTier, upgradeCost,
 } from '../shared/economy.js'
 import { STYLES } from '../shared/bot.js'
 import { store } from '../store.js'
 import { play } from '../audio.js'
 import { button, countUp, el, esc, money } from './dom.js'
 import { CONTROLS, cap, says } from './keys.js'
+import { DailyRewards, coinBurst, dailyReady, spinReady, untilTomorrow } from './home.js'
 
-// The lobby interface: Cash and level, the big FIGHT button, and the panels behind the side
-// buttons. Panels never go near Bloxity's corner and always have a reachable close button.
+// The gym's interface (Cash and level, FIGHT, the side buttons) and the panels that both the gym and
+// the main menu (home.js) open. Panels never go near Bloxity's corner and always have a reachable close button.
 const ICON = {
+  home: '<path d="M3 12l9-8 9 8M6 10v10h12V10M10 20v-6h4v6"/>',
   career: '<path d="M6 3h12v5a6 6 0 0 1-12 0zM3 4h3v4M21 4h-3v4M12 14v4M8 21h8"/>',
   shop: '<path d="M4 9h16l-1 11H5zM8 9V7a4 4 0 0 1 8 0v2"/>',
   train: '<path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/>',
   crates: '<path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/>',
   pass: '<path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4zM13 6v12"/>',
   learn: '<path d="M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14"/>',
+  missions: '<path d="M12 4a8 8 0 1 0 8 8M12 9a3 3 0 1 0 3 3M12 12l8-8M16 4v4h4"/>',
   daily: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/>',
 }
 const glove = (i) => `<svg viewBox="0 0 48 48"><rect x="11" y="6" width="27" height="25" rx="10" fill="${i.gloves}"/><rect x="5" y="14" width="13" height="15" rx="6" fill="${i.gloves}" stroke="#0004"/><rect x="13" y="30" width="23" height="6" fill="#0005"/><rect x="13" y="35" width="23" height="8" rx="2" fill="#f2f0ea"/></svg>`
@@ -37,8 +40,8 @@ export class Menu {
     this.top = el('div', 'wallet', '<div class="cash"><b>$0</b></div><div class="lvl"><span>LV <b>1</b></span><i><u></u></i></div>')
     this.rail = el('div', 'rail')
     this.dots = {}
-    for (const [id, name] of [['career', 'Career'], ['shop', 'Shop'], ['train', 'Train'], ['crates', 'Crates'], ['pass', 'Pass'], ['daily', 'Daily'], ['learn', 'Learn']]) {
-      const b = button(`<svg viewBox="0 0 24 24">${ICON[id]}</svg><em>${name}</em>`, 'side', () => this.open(id))
+    for (const [id, name] of [['home', 'Home'], ['career', 'Career'], ['shop', 'Shop'], ['train', 'Train'], ['crates', 'Crates'], ['pass', 'Pass'], ['daily', 'Daily'], ['missions', 'Missions'], ['learn', 'Learn']]) {
+      const b = button(`<svg viewBox="0 0 24 24">${ICON[id]}</svg><em>${name}</em>`, 'side', () => (id === 'home' ? this.on.home() : this.open(id)))
       b.setAttribute('aria-label', name)
       this.dots[id] = el('i', 'dot hidden')
       b.append(this.dots[id])
@@ -54,9 +57,11 @@ export class Menu {
     this.toastEl = el('div', 'toast')
     this.el.append(this.top, this.rail, this.go, this.action, this.saveNote)
     root.append(this.el, this.panel, this.toastEl)
+    this.root = root
+    this.daily = new DailyRewards(root, { claim: (day, card) => this.claimDaily(day, card), close: () => this.on.panel?.(null) })
     this.shopSlot = 'gloves'
     store.subscribe((p) => this.refresh(p))
-    window.addEventListener('keydown', (e) => e.code === 'Backspace' && this.isOpen && !(e.target instanceof HTMLInputElement) && this.close())
+    window.addEventListener('keydown', (e) => e.code === 'Backspace' && !(e.target instanceof HTMLInputElement) && (this.daily.isOpen ? this.daily.close() : this.close()))
   }
   show(on) {
     this.el.classList.toggle('hidden', !on)
@@ -85,12 +90,16 @@ export class Menu {
     const dot = (id, on) => this.dots[id].classList.toggle('hidden', !on)
     dot('crates', p.crates > 0)
     dot('pass', passTier(p) > p.passClaimed.length)
-    dot('daily', p.dailyClaimed.length < p.dailyDay || p.spins > 0 || challengesOf(p.challengeDay).some((c) => (p.challenge[c.id] ?? 0) >= c.goal && !p.challengeClaimed.includes(c.id)))
-    dot('train', Object.keys(UPGRADES).some((u) => p.up[u] < UPGRADE_MAX && p.cash >= upgradeCost(p.up[u])))
-    const next = p.step < LADDER.length ? ladderAt(p.step) : null
-    this.sub.innerHTML = next ? `Next: <b>${esc(next.name)}</b> ${next.champion ? '· TITLE FIGHT' : `· ${esc(CLASSES[next.classIndex].name)}`}` : 'Undisputed champion'
+    const missions = challengesOf(p.challengeDay).some((c) => (p.challenge[c.id] ?? 0) >= c.goal && !p.challengeClaimed.includes(c.id))
+    const train = Object.keys(UPGRADES).some((u) => p.up[u] < UPGRADE_MAX && p.cash >= upgradeCost(p.up[u]))
+    dot('daily', dailyReady(p))
+    dot('missions', missions || p.spins > 0)
+    dot('train', train)
+    this.onDots?.({ missions, fighter: train })
+    this.sub.textContent = 'Fight other players'
     this.saveNote.textContent = store.saved ? '' : store.remote ? 'Playing as a guest: sign in to keep your progress.' : 'Offline: progress will not be saved.'
     if (this.isOpen && !this.busy) this.draw()
+    if (this.daily.isOpen) this.daily.draw()
   }
 
   get isOpen() {
@@ -98,6 +107,12 @@ export class Menu {
   }
   // fresh: the player has just finished the tutorial.
   open(id, fresh = false) {
+    if (id === 'daily') {
+      this.close()
+      this.daily.open()
+      return this.on.panel?.('daily')
+    }
+    play('whoosh', { gain: 0.6 })
     this.id = id
     this.fresh = fresh
     this.panel.classList.remove('hidden')
@@ -106,7 +121,9 @@ export class Menu {
     this.on.panel?.(id)
   }
   close() {
+    if (this.daily.isOpen) this.daily.close()
     if (!this.isOpen) return
+    play('back', { gain: 0.7 })
     this.panel.classList.add('hidden')
     this.busy = false
     this.on.panel?.(null)
@@ -120,6 +137,20 @@ export class Menu {
     b.append(...body)
     this.panel.append(b)
     return b
+  }
+  async claimDaily(day, card) {
+    // Remember where the card was: the window is drawn again as soon as the profile changes.
+    const spot = card.getBoundingClientRect()
+    await this.do('claimDaily', { day }, (r) => {
+      play('claim')
+      if (r.got?.cash) this.coins({ getBoundingClientRect: () => spot })
+      if (r.got?.crates) this.toast(`${r.got.crates > 1 ? `${r.got.crates} crates` : 'A crate'} added: open it in the shop`)
+      this.on.reward?.()
+    })
+  }
+  // Coins from an element (or a place) into whichever Cash counter is on screen.
+  coins(from, count) {
+    coinBurst(this.root, from, this.on.cashAt?.() ?? this.top, count)
   }
   async do(type, args, after) {
     if (this.waiting) return
@@ -155,22 +186,36 @@ export class Menu {
       return s
     })
     this.frame('Career', body, `<p class="lead">Beat all ${LADDER.length}. Every fighter plays by the same rules as you.</p>`)
-    this.panel.querySelector('.foe.next')?.scrollIntoView({ block: 'center' })
+    // Not scrollIntoView: that also scrolls the page around the panel.
+    const next = this.panel.querySelector('.foe.next')
+    if (next) this.panel.scrollTop = next.offsetTop - this.panel.clientHeight / 2
   }
 
-  draw_shop(p) {
+  shopTabs(p) {
     const tabs = el('div', 'tabs')
-    for (const [id, name] of Object.entries(SLOTS)) tabs.append(button(name, id === this.shopSlot ? 'gold' : '', () => ((this.shopSlot = id), this.draw())))
+    const at = this.id === 'crates' ? 'crates' : this.shopSlot
+    for (const [id, name] of [...Object.entries(SLOTS), ['crates', p.crates ? `Crates (${p.crates})` : 'Crates']]) {
+      tabs.append(button(name, id === at ? 'gold' : '', () => {
+        if (this.busy) return
+        if (id !== 'crates') this.shopSlot = id
+        this.id = id === 'crates' ? 'crates' : 'shop'
+        this.draw()
+      }))
+    }
+    return tabs
+  }
+  draw_shop(p) {
+    const tabs = this.shopTabs(p)
     const grid = el('div', 'grid')
     for (const i of ITEMS.filter((x) => x.slot === this.shopSlot)) {
       const owned = p.owned.includes(i.id)
       const on = p.gear[i.slot] === i.id
       const c = el('div', `card ${on ? 'on' : ''}`, `<div class="pic" style="--k:${RARITIES[i.rarity].color}">${pic(i)}</div><b>${esc(i.name)}</b><small style="color:${RARITIES[i.rarity].color}">${RARITIES[i.rarity].name}</small>`)
       if (on) c.append(el('span', 'tag', 'WORN'))
-      else if (owned) c.append(button('Wear', '', () => this.do('equip', { id: i.id }, () => this.on.gear?.())))
+      else if (owned) c.append(button('Wear', '', () => this.do('equip', { id: i.id }, () => this.on.gear?.(i.slot))))
       else if (i.video) c.append(el('span', 'tag dim', 'VIDEO REWARD'))
       else {
-        const b = button(money(i.price), 'gold', () => this.do('buy', { id: i.id }, () => (play('coin'), this.toast(`${i.name} is yours`), this.on.gear?.())))
+        const b = button(money(i.price), 'gold', () => this.do('buy', { id: i.id }, () => (play('coin'), this.toast(`${i.name} is yours`), this.on.gear?.(i.slot))))
         b.classList.toggle('poor', p.cash < i.price)
         c.append(b)
       }
@@ -180,8 +225,25 @@ export class Menu {
     this.frame('Shop', [tabs, grid, ...(extra ? [extra] : [])])
   }
 
+  // Your fighter: record, what you wear (tried on at once by the fighter beside the panel), training.
+  draw_fighter(p) {
+    const stats = el('div', 'stats3', [['Record', `${p.wins}-${p.losses}-${p.draws}`], ['Knockouts', p.knockouts], ['Best streak', p.bestStreak]].map(([k, v]) => `<div><b>${v}</b><small>${k}</small></div>`).join(''))
+    const gear = el('div', 'grid worn')
+    for (const [slot, name] of Object.entries(SLOTS)) {
+      const mine = ITEMS.filter((i) => i.slot === slot && p.owned.includes(i.id))
+      const now = item(p.gear[slot])
+      const c = el('div', 'card', `<div class="pic" style="--k:${RARITIES[now.rarity].color}">${pic(now)}</div><small>${name}</small><b>${esc(now.name)}</b>`)
+      if (mine.length > 1) c.append(button(`Change ${mine.indexOf(now) + 1}/${mine.length}`, '', () => this.do('equip', { id: mine[(mine.indexOf(now) + 1) % mine.length].id }, () => this.on.gear?.(slot))))
+      else c.append(button('Get more', '', () => ((this.shopSlot = slot), this.open('shop'))))
+      gear.append(c)
+    }
+    this.frame('Fighter', [stats, gear, el('h3', '', 'Training'), ...this.upgradeRows(p)])
+  }
   draw_train(p) {
-    const list = Object.entries(UPGRADES).map(([id, u]) => {
+    this.frame('Train', this.upgradeRows(p), '<p class="lead">Each level is worth 3% in career fights. Online the effect is capped at 10%, so skill decides.</p>')
+  }
+  upgradeRows(p) {
+    return Object.entries(UPGRADES).map(([id, u]) => {
       const lv = p.up[id]
       const row = el('div', 'up', `<div><b>${u.name}</b><small>${u.text}</small><span class="pips">${Array.from({ length: UPGRADE_MAX }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</span></div>`)
       if (lv >= UPGRADE_MAX) row.append(el('span', 'tag', 'MAX'))
@@ -192,7 +254,6 @@ export class Menu {
       }
       return row
     })
-    this.frame('Train', list, '<p class="lead">Each level is worth 3% in career fights. Online the effect is capped at 10%, so skill decides.</p>')
   }
 
   draw_crates(p) {
@@ -204,7 +265,7 @@ export class Menu {
     buy.classList.toggle('poor', p.cash < CRATE_PRICE)
     row.append(open, buy)
     const odds = el('div', 'odds', Object.values(RARITIES).map((r) => `<span style="--k:${r.color}">${r.name}<b>${r.odds}%</b></span>`).join(''))
-    this.frame('Fight Crates', [stage, row, odds, el('p', 'lead', 'One item in every crate. Already own it? You get Cash back.')])
+    this.frame('Fight Crates', [this.shopTabs(p), stage, row, odds, el('p', 'lead', 'One item in every crate. Already own it? You get Cash back.')])
   }
   async openCrate(stage) {
     if (this.busy) return
@@ -246,12 +307,13 @@ export class Menu {
     PASS.forEach((r, i) => {
       const got = p.passClaimed.includes(i)
       const c = el('div', `tier ${got ? 'got' : i < tier ? 'ready' : ''}`, `<small>${i + 1}</small>${r.item ? pic(item(r.item)) : `<strong>${r.cash ? '$' : '📦'}</strong>`}<b>${esc(rewardText(r))}</b>`)
-      if (i < tier && !got) c.append(button('Claim', 'gold', () => this.do('claimPass', { tier: i }, () => (play('levelUp', { gain: 0.5 }), this.on.gear?.()))))
+      if (i < tier && !got) c.append(button('Claim', 'gold', () => this.do('claimPass', { tier: i }, () => (play('levelUp', { gain: 0.5 }), r.cash && this.coins(c), this.on.gear?.()))))
       else c.append(el('span', 'tag dim', got ? 'CLAIMED' : `${(i + 1) * PASS_STEP} XP`))
       list.append(c)
     })
     this.frame('Fight Pass', [list], `<p class="lead">Free for everyone. Fight to fill it.</p><div class="passbar"><span>Tier ${tier} / ${PASS.length}</span><i class="bar"><u style="width:${tier >= PASS.length ? 100 : (into / PASS_STEP) * 100}%"></u></i></div>`)
-    list.querySelector('.ready')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+    const ready = list.querySelector('.ready')
+    if (ready) list.scrollLeft = ready.offsetLeft - list.clientWidth / 2
   }
 
   // Every control on one page, and the way back into the tutorial.
@@ -265,23 +327,14 @@ export class Menu {
     this.frame(this.fresh ? 'You’re ready!' : 'How to fight', this.fresh ? [row, list, tips] : [list, tips, row])
   }
 
-  draw_daily(p) {
-    const days = el('div', 'days')
-    DAILY.forEach((r, i) => {
-      const got = p.dailyClaimed.includes(i)
-      const open = i < p.dailyDay && !got
-      const d = el('div', `day ${got ? 'got' : open ? 'ready' : ''}`, `<small>DAY ${i + 1}</small><b>${rewardText(r)}</b>`)
-      if (open) d.append(button('Claim', 'gold', () => this.do('claimDaily', { day: i }, () => play('coin'))))
-      else if (got) d.append(el('span', 'tag dim', '✓'))
-      days.append(d)
-    })
-    const ch = el('div', 'chal', '<h3>Today’s challenges</h3>')
+  draw_missions(p) {
+    const ch = el('div', 'chal', `<h3>Today’s challenges</h3><p class="lead">New ones in ${Math.floor(untilTomorrow() / 3600000)}h ${Math.floor(untilTomorrow() / 60000) % 60}m</p>`)
     for (const c of challengesOf(p.challengeDay)) {
       const n = Math.min(c.goal, p.challenge[c.id] ?? 0)
       const got = p.challengeClaimed.includes(c.id)
       const row = el('div', 'up', `<div><b>${esc(c.text)}</b><small>${n} / ${c.goal}</small><i class="bar"><u style="width:${(n / c.goal) * 100}%"></u></i></div>`)
       if (got) row.append(el('span', 'tag dim', 'DONE'))
-      else if (n >= c.goal) row.append(button(`+${money(c.cash)}`, 'gold', () => this.do('claimChallenge', { id: c.id }, () => play('coin'))))
+      else if (n >= c.goal) row.append(button(`+${money(c.cash)}`, 'gold', (b) => { const at = b.getBoundingClientRect(); this.do('claimChallenge', { id: c.id }, () => (play('claim'), this.coins({ getBoundingClientRect: () => at }))) }))
       else row.append(el('span', 'tag', money(c.cash)))
       ch.append(row)
     }
@@ -289,12 +342,12 @@ export class Menu {
     const colors = ['#b5121a', '#1b1e28', '#143fb8', '#e8b33a', '#1b1e28', '#7a35b8']
     const spin = el('div', 'spin', `<h3>Corner man’s wheel</h3><div class="wheel-box"><div class="wheel" style="background:conic-gradient(${SPIN.wedges.map((_, i) => `${colors[i]} ${(i / N) * 100}% ${((i + 1) / N) * 100}%`).join(',')})">${SPIN.wedges.map((w, i) => `<span style="transform:rotate(${((i + 0.5) / N) * 360}deg)"><b>${w.cash ? `$${w.cash}` : 'CRATE'}</b></span>`).join('')}</div><i class="pin"></i></div>`)
     const total = SPIN.wedges.reduce((n, w) => n + w.weight, 0)
-    const b = button(p.spins > 0 ? `Spin (${p.spins})` : `Next in ${Math.max(1, Math.ceil((p.spinAt - Date.now()) / 60000))} min`, 'gold big', () => this.spin(spin))
-    b.disabled = p.spins < 1
+    const b = button(spinReady(p) ? `Spin${p.spins > 1 ? ` (${p.spins})` : ''}` : `Next in ${Math.max(1, Math.ceil((p.spinAt - Date.now()) / 60000))} min`, 'gold big', () => this.spin(spin))
+    b.disabled = !spinReady(p)
     spin.append(b, el('small', 'lead', SPIN.wedges.map((w) => `${w.cash ? money(w.cash) : 'Crate'} ${Math.round((w.weight / total) * 100)}%`).join(' · ')))
     const extra = this.on.extraSpin?.()
     if (extra) spin.append(extra)
-    this.frame('Daily', [days, el('div', 'two')])
+    this.frame('Missions', [el('div', 'two')])
     this.panel.querySelector('.two').append(ch, spin)
   }
   async spin(box) {
@@ -309,10 +362,11 @@ export class Menu {
       wheel.style.transform = `rotate(${360 * 5 - ((i + 0.5) / N) * 360}deg)`
       for (let k = 0; k < 14; k++) setTimeout(() => play('tick'), 2600 * (1 - (1 - k / 14) ** 0.45))
       await new Promise((ok) => setTimeout(ok, 2750))
-      play('coin')
+      if (r.got.cash) this.coins(wheel)
+      else play('claim')
       this.toast(`You won ${rewardText(r.got)}`)
     }
     this.busy = false
-    if (this.isOpen && this.id === 'daily') this.draw()
+    if (this.isOpen && this.id === 'missions') this.draw()
   }
 }

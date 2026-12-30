@@ -34,25 +34,16 @@ export function installOnline(game, ui) {
   }
   const canPlay = () => !!net.room && net.matches
 
-  // --- Finding a fight ---
+  // --- Finding a fight: the screen is ui/versus.js ---
   const search = (on) => {
-    searching = on
-    net.send('queue', { on })
-    if (!on) return banner('')
-    banner('Looking for an opponent…', button('Cancel', '', () => search(false)))
+    searching = on && canPlay()
+    net.send('queue', { on: searching })
+    if (on) game.versus.go('search')
   }
-  game.quickMatch = () => {
-    if (!canPlay()) return false
-    if (game.mode !== 'lobby') game.toLobby()
-    search(true)
-    return true
-  }
+  game.search = search
+  game.searching = () => searching
   net.on('offerBot', () => {
-    if (!searching || game.mode !== 'lobby') return
-    banner('Nobody is free yet. Fight a bot while we keep looking?', button('Fight a bot', 'gold', () => {
-      banner('')
-      game.career(Math.min(store.profile.step, 19))
-    }), button('Cancel', '', () => search(false)))
+    if (searching && game.mode === 'versus') game.versus.offer()
   })
 
   // --- Bot fights are checked by the server ---
@@ -75,7 +66,7 @@ export function installOnline(game, ui) {
     menu.toast(r.ok ? `Challenge sent to ${name}` : `${name} is busy`)
   }
   net.on('challenge', (m) => {
-    if (game.mode !== 'lobby') return
+    if (!game.idle) return
     audio.play('bell', { gain: 0.6 })
     const reply = (yes) => async () => {
       banner('')
@@ -87,10 +78,10 @@ export function installOnline(game, ui) {
   })
   // Party members get a fight offered as soon as they are in the same gym.
   game.offerFight = (id, text) => {
-    if (game.mode !== 'lobby' || searching) return
+    if (!game.idle || searching) return
     banner(esc(text), button('Challenge', 'gold', () => (banner(''), net.request('challenge', { to: id }))), button('Later', '', () => banner('')))
   }
-  net.on('declined', (m) => menu.toast(`${m.name} said not now`))
+  net.on('declined', (m) => (game.mode === 'versus' ? game.versus.declined(m.name) : menu.toast(`${m.name} said not now`)))
   lobby.spots.push(() => {
     if (!canPlay()) return null
     const v = others.nearest(player.position.x, player.position.z)
@@ -129,18 +120,26 @@ export function installOnline(game, ui) {
     const me = m.corner
     const people = m.seats.map((sid, i) => person(sid, i))
     const s = (session = new OnlineSession(m, me))
-    if (!m.late) {
-      audio.play('bell')
-      menu.toast(`Opponent found: ${people[1 - me].name}`)
-    }
+    if (!m.late) audio.play('bell')
     await game.dressFighters(people)
     if (session !== s) return
-    lobby.leave()
+    if (!m.late && !m.started) {
+      // Out of the shadow and into the countdown.
+      show.stop()
+      game.setMode('versus')
+      game.menuStage.versus(true)
+      game.menuStage.flurry()
+      const card = (p, i) => {
+        const x = net.players?.get(m.seats[i])
+        return { name: p.name, pfp: p.pfp, level: x?.level ?? 1, wins: x?.wins ?? 0, losses: x?.losses ?? 0 }
+      }
+      await game.versus.reveal(people.map(card))
+      if (session !== s) return
+    }
     game.setMode('fight')
     let voted = false
-    const first = store.profile.fights === 0
     const state = await show.run({
-      people, me, online: true, late: m.late || m.started, full: first && !m.late,
+      people, me, online: true, late: m.late || m.started, full: false,
       session: () => s,
       onSkip: () => {
         if (voted) return
@@ -162,11 +161,11 @@ export function installOnline(game, ui) {
     if (!state || session !== s) return
     session = null
     game.results({
-      state, me, people, pending: reward(m.fight), next: () => game.fightNext(),
+      state, me, people, pending: reward(m.fight), next: () => game.multiplayer(true),
       again: state.result.method === 'FORFEIT' ? null : async () => {
         const r = await net.request('rematch')
         if (!r.ok) menu.toast('Your opponent has moved on.')
-        if (!r.ok || r.waiting) game.toLobby()
+        if (!r.ok || r.waiting) game.home()
         if (r.waiting) banner(`Rematch asked. Waiting for ${esc(people[1 - me].name)}…`, button('Never mind', '', () => banner('')))
       },
     })
@@ -218,13 +217,12 @@ export function installOnline(game, ui) {
     const s = (session = new OnlineSession(m, 0, true))
     await game.dressFighters(people)
     if (session !== s) return
-    lobby.leave()
     game.setMode('fight')
     const leave = () => {
       net.send('watch', { fight: '' })
       session = null
       watching = false
-      game.toLobby()
+      game.home()
     }
     const run = show.run({ people, me: 0, online: true, late: true, spectator: true, session: () => s })
     cards.showSkip(leave, 'Leave')
@@ -268,6 +266,7 @@ export function installOnline(game, ui) {
       known.add(id)
       if (p.userId) bloxity.playerSeen(p.username, joinedAt < performance.now() - 3000)
     })
+    game.versus.update()
     const names = []
     state.players?.forEach((p) => names.push(p.username))
     bloxity.setRoomPlayers(names)
@@ -283,10 +282,11 @@ export function installOnline(game, ui) {
     if (session) hud.notice('Connection lost. Getting you back in…')
   })
   net.on('back', () => hud.notice(''))
+  net.on('hello', () => game.versus.update())
   net.on('free', () => {
     if (session && !watching) {
       session = null
-      game.toLobby()
+      game.home()
       menu.toast('The fight ended while you were away.')
     }
   })
@@ -294,9 +294,10 @@ export function installOnline(game, ui) {
     others.clear()
     banner('')
     searching = false
+    game.versus.update()
     if (session) {
       session = null
-      game.toLobby()
+      game.home()
       menu.toast('Connection lost. You can keep fighting bots.')
     }
   })
@@ -307,5 +308,22 @@ export function installOnline(game, ui) {
   game.others = others
   game.shareLook = shareLook
   game.onlineFight = () => (watching ? null : session)
-  connect()
+  setTimeout(connect) // after the multiplayer screen exists
+  return {
+    online: canPlay,
+    quick: () => search(true),
+    stop: () => search(false),
+    bot: () => game.career(Math.min(store.profile.step, 19)),
+    watch,
+    invite: async (id) => (await net.request('challenge', { to: id })).ok,
+    people(friendsOnly) {
+      const list = []
+      net.players?.forEach((p, id) => {
+        if (id === net.id || !p.username || (friendsOnly && !game.friends?.has(p.userId))) return
+        const live = p.busy && net.room.state?.fights?.has(p.busy)
+        list.push({ id, name: p.username, pfp: p.pfp, level: p.level, wins: p.wins, losses: p.losses, busy: p.busy === 'bot', fight: live ? p.busy : '' })
+      })
+      return list
+    },
+  }
 }

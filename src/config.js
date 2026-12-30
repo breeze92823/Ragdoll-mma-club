@@ -80,7 +80,8 @@ export const MATERIAL_PBR = {
 export const GRAPHICS_PRESETS = {
   Low: { shadows: false, shadowMap: 512, antialias: false, dpr: 1, bloom: false, particles: 0.35, crowd: 0.3, beams: 0 },
   Medium: { shadows: true, shadowMap: 1024, antialias: true, dpr: 1.25, bloom: false, particles: 0.6, crowd: 0.55, beams: 1 },
-  High: { shadows: true, shadowMap: 1024, antialias: true, dpr: 1.5, bloom: true, particles: 1, crowd: 0.8, beams: 1 },
+  High: { shadows: true, shadowMap: 1024, antialias: true, dpr: 1.5, bloom: true, fxaa: true, // 4x multisampling with bloom costs twice the frame on a laptop
+    particles: 1, crowd: 0.8, beams: 1 },
   Ultra: { shadows: true, shadowMap: 2048, antialias: true, dpr: 2, bloom: true, particles: 1, crowd: 1, beams: 1 },
 }
 

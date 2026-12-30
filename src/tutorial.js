@@ -106,7 +106,7 @@ export function installTutorial(game, ui) {
     running = null
     if (!lesson.result) return // something else took the screen, such as an online fight
     game.onFightEnd?.()
-    game.toLobby()
+    game.home()
     if (lesson.result === 'done') menu.open('learn', true)
     else if (lesson.result === 'skip' && !drills) menu.toast('You can find this again under LEARN')
   }

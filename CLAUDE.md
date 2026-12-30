@@ -4,7 +4,7 @@ Browser fighting game: two fighters, one cage, ragdoll knockouts, online or agai
 
 ## Repos
 - Frontend (this repo): `C:\ThreeJS\Ragdoll-mma-club\Ragdoll-mma-club`
-- Backend: `C:\ThreeJS\Ragdoll-mma-club\Ragdoll-mma-club-backend` (Colyseus + MongoDB, see its CLAUDE.md). The frontend does not connect to it yet: `net.js` arrives in Phase 8.
+- Backend: `C:\ThreeJS\Ragdoll-mma-club\Ragdoll-mma-club-backend` (Colyseus + MongoDB, see its CLAUDE.md).
 - Both are separate git repositories. **Pushing `main` or `dev` deploys**, so never push without asking.
 
 ## Current state
@@ -28,10 +28,11 @@ Vanilla Three.js + Vite + Rapier (`@dimforge/rapier3d-compat`, wasm inlined; `ma
 
 ## Files (`src/`)
 - `shared/`: **the rules both sides must agree on**, plain JavaScript: `moves.js` (combat numbers), `sim.js` (one fight, `step`), `bot.js`, `ladder.js` (career fighters), `economy.js` (Cash, XP, shop, crates, pass, dailies), `replay.js` (server check of bot fights), `pack.js` (snapshots). After any change run `npm run sync`: it copies the folder to the backend and stamps `version.js`. `sim.js` and `bot.js` may only use + - * / and sqrt/min/max/floor/abs, because browsers and Node must agree to the last bit (a test checks this).
-- `main.js` boot and settings, `governor.js` automatic quality, `game.js` title -> lobby -> arena, `show.js` one whole match (walkouts, tape, face-off, fight, replay, winner), `store.js` the player's profile (server answers, or local rules when offline).
+- `main.js` boot and settings, `governor.js` automatic quality, `game.js` moves between main menu -> multiplayer screen or gym -> arena (`data-mode`: `menu`, `versus`, `lobby`, `fight`), `show.js` one whole match (walkouts, tape, face-off, fight, replay, winner), `store.js` the player's profile (server answers, or local rules when offline).
 - `fight/`: `fight.js` turns events into effects, `fighter.js` animation (pose -> springs -> IK), `poses.js`, `ragdoll.js`, `gear.js`, `cast.js` (painted bot fighters), `referee.js`, `impact.js` (particles), `camera.js`, `controls.js`, `session.js` (offline fight), `replay.js` (knockout recording).
 - `arena/`: `arena.js` cage, lights, screens; `crowd.js` GPU-animated crowd. `gym.js` + `lobby.js`: the lobby.
-- `tutorial.js`: nine playable lessons with the real rules and a scripted partner, and practice mode (combo list, partner stands / blocks / attacks). Starts from the title for players with no finished fight, and from LEARN in the lobby. `ui/keys.js` holds how each control is named and drawn; change it together with `fight/controls.js`.
+- Menus: `menuStage.js` is the 3D behind them (your fighter in the cage; the red and blue versus backdrop), `ui/home.js` the main menu and Daily Rewards, `ui/versus.js` the multiplayer screen and VS countdown, `ui/menu.js` the panels, `ui/art.js` all SVG art, `ui/home.css` their styles. FIGHT opens the multiplayer screen; there is no separate online button. `online.js` returns what `versus.js` may do (search, invite, watch, bot).
+- `tutorial.js`: nine playable lessons with the real rules and a scripted partner, and practice mode (combo list, partner stands / blocks / attacks). Starts from LEARN, which has a red dot until the first finished fight. `ui/keys.js` holds how each control is named and drawn; change it together with `fight/controls.js`.
 - `net/`: `net.js` connection, `onlineSession.js` prediction, `remotePlayers.js`. `online.js`: matchmaking, challenges, rematch, spectating. `platform.js`: emotes, chat, ads, death screen, videos, events.
 - `bloxity.js` and `bloxityRewards.js` are the only files that call the SDK. Nothing in them may throw.
 - `audio.js`: every sound and all music are synthesised there. `ui/`: DOM interface; `layout.js` turns Bloxity's reserved areas into CSS variables.

@@ -2,7 +2,7 @@ import { TICK_RATE } from '../shared/moves.js'
 import { play } from '../audio.js'
 import { button, countUp, el, esc, money } from './dom.js'
 
-// Everything the match show writes on screen: title, name straps, tale of the tape, judges, winner,
+// Everything the match show writes on screen: name straps, tale of the tape, judges, winner,
 // replay bars, results and level up.
 export const METHOD = { KO: 'BY KNOCKOUT', TKO: 'BY BODY SHOT', DEC: 'BY DECISION', DRAW: 'DRAW', FORFEIT: 'BY FORFEIT' }
 const time = (ticks) => {
@@ -32,12 +32,6 @@ export class Cards {
     return n
   }
 
-  title(onStart) {
-    this.clear()
-    const n = this.add('title', '<h1><small>RAGDOLL</small>MMA CLUB</h1>')
-    n.append(button('Step inside', 'gold big', onStart))
-    return n
-  }
   // Walkout strap: corner colour, name, nickname.
   strap(p, corner) {
     this.clear()

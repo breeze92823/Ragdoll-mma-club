@@ -157,6 +157,17 @@ const SOUNDS = {
   levelUp: ['ui', 0.8, 0, () => normalise(mix(...[523, 659, 784, 1047].map((h, i) => render(1.3, (t) => (t < i * 0.09 ? 0 : (Math.sin(t * h * TAU) + 0.4 * Math.sin(t * h * 2 * TAU)) * Math.exp(-(t - i * 0.09) * 3.4))))))],
   crateShake: ['ui', 0.6, 0.1, () => normalise(mix(lowpass(noise(0.12, 40), 900), thump(0.12, 190, 90, 32)))],
   crateOpen: ['ui', 0.9, 0, () => normalise(mix(highpass(noise(0.5, 9, 0.5), 1500), thump(0.5, 300, 50, 8), tone(1.1, 784, 4, 0.5), tone(1.1, 1175, 4, 0.4)))],
+  // Menus
+  select: ['ui', 0.55, 0.02, () => normalise(mix(thump(0.12, 340, 120, 30), tone(0.16, 740, 26, 0.35), tone(0.16, 1110, 30, 0.2), noise(0.015, 260, 0.5)))],
+  whoosh: ['ui', 0.6, 0.05, () => normalise(mix(resonate(render(0.36, (t) => rnd() * Math.sin((t / 0.36) * Math.PI) ** 2), 900, 0.8), resonate(render(0.36, (t) => rnd() * (t / 0.36) ** 2 * (1 - t / 0.36)), 2600, 1.4, 1.5)))],
+  back: ['ui', 0.45, 0.03, () => normalise(mix(thump(0.12, 520, 210, 26), resonate(render(0.16, (t) => rnd() * Math.sin((t / 0.16) * Math.PI) ** 2), 1300, 1.2, 0.6)))],
+  slamIn: ['ui', 1, 0.02, () => normalise(mix(thump(0.7, 190, 38, 6, 1.4), lowpass(noise(0.22, 18, 0.9), 1300), highpass(noise(0.05, 90, 0.9), 2000), render(0.6, (t) => ((t * 110) % 1 - 0.5) * 0.4 * Math.exp(-t * 6))))],
+  count: ['ui', 0.7, 0, () => normalise(mix(tone(0.3, 440, 12), tone(0.3, 880, 16, 0.4), thump(0.18, 200, 80, 20, 0.7)))],
+  countGo: ['ui', 0.85, 0, () => normalise(mix(tone(0.8, 880, 5), tone(0.8, 1320, 6, 0.6), tone(0.8, 1760, 7, 0.35), thump(0.4, 200, 50, 10, 0.9)))],
+  invite: ['ui', 0.55, 0.03, () => normalise(mix(resonate(render(0.3, (t) => rnd() * Math.sin((t / 0.3) * Math.PI) ** 2), 2100, 1.6, 0.8), render(0.42, (t) => (t < 0.1 ? 0 : Math.sin(TAU * (620 * t + 900 * t * t)) * Math.exp(-(t - 0.1) * 11) * 0.5))))],
+  declined: ['ui', 0.55, 0, () => normalise(mix(tone(0.5, 294, 9), render(0.5, (t) => (t < 0.13 ? 0 : Math.sin(t * 208 * TAU) * Math.exp(-(t - 0.13) * 8)))))],
+  radar: ['ui', 0.3, 0, () => normalise(mix(tone(0.9, 660, 5), tone(0.9, 1324, 7, 0.3)))],
+  claim: ['ui', 0.8, 0, () => normalise(mix(...[659, 988, 1319].map((h, i) => render(0.9, (t) => (t < i * 0.06 ? 0 : Math.sin(t * h * TAU) * Math.exp(-(t - i * 0.06) * 5)))), highpass(noise(0.3, 12, 0.25), 4000)))],
   ko: ['voice', 0.8, 0, () => normalise(mix(...[110, 165, 220, 330].map((h) => render(1.6, (t) => ((t * h) % 1 - 0.5) * Math.exp(-t * 2.2)))))],
 }
 

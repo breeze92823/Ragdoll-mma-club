@@ -30,9 +30,15 @@ import { gearFor } from './people.js'
 import { installOnline } from './online.js'
 import { installPlatform } from './platform.js'
 import { installTutorial } from './tutorial.js'
+import { MenuStage } from './menuStage.js'
+import { installArt } from './ui/art.js'
+import { Home } from './ui/home.js'
+import { Versus, identify } from './ui/versus.js'
 import './ui/ui.css'
+import './ui/home.css'
 
-// Moves the player between the three places: title, gym lobby and arena.
+// Moves the player between the places: main menu ('menu'), multiplayer screen ('versus'), the gym to
+// walk around in ('lobby') and the arena ('fight').
 export function createGame(stage) {
   const ui = el('div')
   ui.id = 'ui'
@@ -40,7 +46,29 @@ export function createGame(stage) {
   installLayout()
   installTouch()
   const lobby = new Lobby(stage, stage.renderer)
-  const menu = new Menu(ui, { fight: () => game.fightNext(), career: (step) => game.career(step), tutorial: () => game.tutorial(), practice: () => game.practice(), action: () => lobby.act(), gear: () => {} })
+  installArt()
+  const menu = new Menu(ui, {
+    fight: () => game.multiplayer(), career: (step) => game.career(step), tutorial: () => game.tutorial(), practice: () => game.practice(), action: () => lobby.act(), home: () => game.wipe(() => game.home()),
+    gear: (slot) => game.showGear(slot), reward: () => menuStage.cheer('BOTH_UP'), cashAt: () => (home.visible ? home.cash : null),
+  })
+  const open = (id) => () => menu.open(id)
+  const home = new Home(ui, {
+    fight: () => {
+      audio.play('slamIn', { gain: 0.8 })
+      menuStage.flurry(true)
+      game.multiplayer()
+    },
+    ranked: () => {
+      audio.play('denied')
+      menu.toast('Ranked fights are coming soon')
+    },
+    gym: () => game.wipe(() => game.gym()),
+    career: open('career'), fighter: open('fighter'), missions: open('missions'), learn: open('learn'), shop: open('shop'), pass: open('pass'), daily: open('daily'), spin: open('missions'),
+  })
+  menu.onDots = (d) => {
+    for (const [id, on] of Object.entries(d)) home.dot(id, on)
+  }
+  menu.refresh(store.profile)
   const hud = new Hud(ui)
   const touchUi = createFightTouch(ui)
   const cards = new Cards(ui)
@@ -52,6 +80,7 @@ export function createGame(stage) {
   fighters[0].setCharacter(buildDefaultCharacter(), DEFAULT_GEAR.red)
   fighters[1].setCharacter(buildDefaultCharacter(), DEFAULT_GEAR.blue)
   referee.setCharacter(buildDefaultCharacter(), null)
+  const menuStage = new MenuStage({ stage, arena, effects, fighters, referee })
   const show = new Show({ stage, arena, cam, effects, fighters, referee, hud, cards, touchUi })
   lobby.onAction = (a) => menu.setAction(a)
 
@@ -67,6 +96,11 @@ export function createGame(stage) {
     }
   }
   onLayout(frameFight)
+  // Upright phones: the fighter stands above the buttons, wherever those begin.
+  let floor = 0.67
+  const measure = () => home.visible && layout.portrait && (floor = home.navTop / layout.h)
+  onLayout(() => requestAnimationFrame(measure))
+  menuStage.floor = () => floor
   // While down, a tap anywhere counts.
   window.addEventListener('pointerdown', () => hud.downShown && strike(JAB), { capture: true })
 
@@ -74,7 +108,12 @@ export function createGame(stage) {
   const applyMode = (m) => {
     mode = m
     document.body.dataset.mode = m
+    if (m !== 'menu' && m !== 'versus') menuStage.leave()
+    if (m !== 'lobby' && lobby.active) lobby.leave()
     menu.show(m === 'lobby')
+    home.show(m === 'menu')
+    if (m === 'menu') measure()
+    game.versus?.show(m === 'versus')
   }
 
   // How a person looks in a match: name, picture, body, gear and bought effects.
@@ -85,34 +124,73 @@ export function createGame(stage) {
     return { name: f.name, nick: f.nick, bot: true, fighter: f, cast: f.id, colors: gearOf(f.id), fx: { ko: null, walkout: step % 5 === 4 ? { fx: 'fire', color: '#ff6a1f' } : { fx: 'sparks', color: '#ffc46a' }, pose: ['RAISE_R', 'TAUNT', 'FLEX', 'BOTH_UP'][step % 4] } }
   }
   const worn = ['', '']
+  const orders = [0, 0]
   async function dressFighters(people) {
     await Promise.all(people.map(async (p, i) => {
+      const mine = ++orders[i]
       const key = p.cast ?? JSON.stringify(p.look)
-      if (worn[i] === key && p.cast) return fighters[i].setGear(p.colors)
+      if (worn[i] === key) return fighters[i].setGear(p.colors)
       const root = p.cast ? await buildCastMember(p.cast) : await buildAvatar(p.look)
+      if (mine !== orders[i]) return disposeCharacter(root) // somebody else is wanted by now
       worn[i] = key
       fighters[i].setCharacter(root, p.colors)
-      fighters[i].walkClip = p.cast ? null : await walkOf(p.look)
+      const walk = p.cast ? null : await walkOf(p.look)
+      if (mine === orders[i]) fighters[i].walkClip = walk
     }))
   }
 
+  // A red slash crosses the screen; `fn` swaps what is behind it at the darkest moment.
+  const slash = el('div', 'wipe')
+  ui.append(slash)
+  let wiping = false
+  function wipe(fn) {
+    if (wiping) return
+    wiping = true
+    audio.play('whoosh')
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      wiping = false
+      return fn()
+    }
+    const x = (v) => ({ transform: `translateX(${v}%)` })
+    slash.animate([x(-130), x(0)], { duration: 190, easing: 'ease-in', fill: 'forwards' }).onfinish = () => {
+      wiping = false
+      try {
+        fn()
+      } finally {
+        // Two frames later, so a slow first draw stays hidden.
+        requestAnimationFrame(() => requestAnimationFrame(() => slash.animate([x(0), x(130)], { duration: 230, easing: 'ease-out', fill: 'forwards' })))
+      }
+    }
+  }
+
   let first = true
+  let greeted = false
   const game = {
-    lobby, menu, hud, arena, cam, effects, fighters, referee, show, cards, foeOf, me, fxOf, dressFighters, frameFight,
+    menuStage, wipe, homeUi: home, lobby, menu, hud, arena, cam, effects, fighters, referee, show, cards, foeOf, me, fxOf, dressFighters, frameFight,
     get mode() {
       return mode
     },
     get fight() {
       return show.fight
     },
+    // Nothing is going on that a challenge would interrupt.
+    get idle() {
+      return ['menu', 'versus', 'lobby'].includes(mode) && !this.busy && !this.versus?.revealing
+    },
+    // A window covers the picture behind it.
+    get covered() {
+      return menu.daily.isOpen || (mode === 'menu' && menu.isOpen && (layout.portrait || layout.compact))
+    },
     setMode: applyMode, // platform.js wraps this to report screens
 
     async load() {
       stage.setScene(arena.scene)
-      const [ref, mine] = await Promise.all([buildCastMember('referee'), buildAvatar(myLook()), dressFighters([{ cast: 'rookie', colors: DEFAULT_GEAR.red }, foeOf(0)])])
+      const [ref, mine] = await Promise.all([buildCastMember('referee'), buildAvatar(myLook()), dressFighters([me(), foeOf(0)])])
       referee.setCharacter(ref, null)
       lobby.setAvatar(mine)
-      this.title()
+      this.home()
+      this.greet()
+      ;(window.requestIdleCallback ?? setTimeout)(() => mode === 'menu' && menuStage.warm())
     },
     async refreshAvatar() {
       const mine = (this.avatarLoad = (this.avatarLoad ?? 0) + 1)
@@ -120,40 +198,67 @@ export function createGame(stage) {
       if (mine !== this.avatarLoad) return disposeCharacter(root) // a newer change won
       lobby.setAvatar(root)
       worn[0] = worn[1] = ''
+      if (this.idle) dressFighters([me()])
     },
 
-    title() {
-      this.setMode('title')
+    // The main menu.
+    home() {
+      if (this.searching()) this.search(false) // nobody is pulled out of the menu by an old search
       show.stop()
-      show.active = true
-      show.match = null
-      for (const f of [...fighters, referee]) f.setVisible(false)
-      arena.mood('title')
-      arena.crowdBase(0.5)
-      arena.emblem()
-      cam.shot({ time: 60, ease: false, fn: (u, p, l) => {
-        const a = u * 6
-        p.set(Math.sin(a) * 14.5, 5.6 + Math.sin(a * 2) * 1.6, Math.cos(a) * 14.5)
-        l.set(0, 2.2, 0)
-        return layout.portrait ? 66 : 52
-      } })
-      cards.title(() => {
-        audio.unlock()
-        audio.play('roar', { gain: 0.5 })
-        if (this.wantsTutorial()) this.tutorial(true)
-        else this.toLobby()
-      })
+      this.setMode('menu')
+      menuStage.hub()
+      dressFighters([me()])
+      audio.music('lobby')
+      audio.crowdLevel(0.16)
     },
-    toLobby() {
+    // Once a visit: today's reward, as soon as it is known whose it is.
+    async greet() {
+      if (greeted) return
+      greeted = true
+      const t0 = performance.now()
+      while (!store.remote && performance.now() - t0 < 2500) await new Promise((r) => setTimeout(r, 200))
+      const p = store.profile
+      if (mode === 'menu' && !menu.isOpen && p.dailyClaimed.length < p.dailyDay) menu.open('daily')
+    },
+    // The gym to walk around in.
+    gym() {
+      if (this.searching()) this.search(false)
       show.stop()
       this.setMode('lobby')
       lobby.enter()
       this.onLobby?.()
     },
+    // FIGHT: find another player. search: start looking at once.
+    multiplayer(search = false) {
+      const enter = () => {
+        if (this.busy) return
+        show.stop()
+        this.setMode('versus')
+        menuStage.versus()
+        dressFighters([me()])
+        audio.music('lobby')
+        audio.crowdLevel(0.08)
+        identify(this.versus, () => me().name, () => me().pfp)
+        this.versus.open()
+        if (search) this.search(true)
+      }
+      if (mode === 'versus') enter()
+      else wipe(enter)
+    },
+    // New gear is tried on by the fighter beside the panel.
+    showGear(slot) {
+      if (mode !== 'menu') return
+      fighters[0].setGear(me().colors)
+      if (slot === 'pose') menuStage.cheer(item(store.profile.gear.pose)?.pose)
+      else if (slot === 'ko' || slot === 'walkout') {
+        const fx = item(store.profile.gear[slot])
+        if (fx?.fx) effects.burst(fx.fx, { x: 0, y: 1.1, z: 0 }, fx.color, 0.7)
+      } else menuStage.flurry()
+    },
 
-    // The next step of the career ladder, or a random rematch once it is finished.
+    // After a bot fight: back to the search if one is running, else the next step of the ladder.
     fightNext() {
-      if (this.quickMatch?.()) return
+      if (this.searching()) return this.multiplayer(true)
       this.career(store.profile.step < LADDER.length ? store.profile.step : Math.floor(Math.random() * LADDER.length))
     },
     career(step) {
@@ -175,7 +280,6 @@ export function createGame(stage) {
       const seed = setup?.seed ?? (Math.random() * 2 ** 31) | 0
       const mods = setup?.mods ?? modsFor(store.profile.up)
       await dressFighters(people)
-      lobby.leave()
       this.setMode('fight')
       this.busy = false
       const full = first || (foe.champion && step === store.profile.step)
@@ -201,7 +305,7 @@ export function createGame(stage) {
         cards.clear()
         fn()
       }
-      const buttons = [button('Lobby', '', go(() => this.toLobby())), again && button(rematchLabel, '', go(again)), button('Next fight', 'gold big', go(next))].filter(Boolean)
+      const buttons = [button('Lobby', '', go(() => wipe(() => this.home()))), again && button(rematchLabel, '', go(again)), button('Next fight', 'gold big', go(next))].filter(Boolean)
       this.extraResults?.(buttons, state)
       const n = cards.results({ state, me: side, people, res: null, note: note ?? (store.saved ? '' : store.remote ? 'Sign in to keep your progress.' : 'Offline: progress will not be saved.'), buttons })
       let res = null
@@ -224,6 +328,12 @@ export function createGame(stage) {
 
     update(dt) {
       if (mode === 'lobby') lobby.update(dt)
+      else if (menuStage.mode) {
+        menuStage.quiet = this.covered || menu.isOpen
+        menuStage.aside = menu.isOpen
+        home.aside(menu.isOpen)
+        menuStage.update(dt)
+      }
       else show.update(dt)
       this.onUpdate?.(dt)
     },
@@ -239,7 +349,6 @@ export function createGame(stage) {
     // Development: straight into a fight, no show.
     async start(id = 'pip') {
       show.stop()
-      lobby.leave()
       this.setMode('fight')
       const step = LADDER.findIndex((f) => f.id === id)
       const people = [me(), foeOf(step)]
@@ -249,7 +358,13 @@ export function createGame(stage) {
       await new Promise((r) => setTimeout(r, 0))
     },
   }
-  installOnline(game, ui)
+  game.versus = new Versus(ui, { back: () => wipe(() => game.home()), ...installOnline(game, ui) })
+  // Tap your fighter in the main menu and they throw a combo.
+  stage.renderer.domElement.addEventListener('pointerdown', () => {
+    if (mode !== 'menu' || menu.isOpen) return
+    audio.play('gloveLight', { gain: 0.7 })
+    menuStage.flurry()
+  })
   installPlatform(game, ui)
   installTutorial(game, ui)
   return game

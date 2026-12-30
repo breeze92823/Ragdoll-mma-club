@@ -11,10 +11,10 @@ export function el(tag, cls = '', html = '') {
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 export const money = (n) => `$${Math.floor(n).toLocaleString('en-US')}`
 
-export function button(label, cls, fn, { sound = 'press' } = {}) {
+export function button(label, cls, fn, { sound = 'press', hover } = {}) {
   const b = el('button', `btn ${cls}`, `<span>${label}</span>`)
   b.type = 'button'
-  b.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && !b.disabled && play('hover'))
+  b.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && !b.disabled && play('hover', hover))
   b.addEventListener('pointerdown', () => {
     if (b.disabled) return
     b.classList.add('down')

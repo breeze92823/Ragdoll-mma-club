@@ -4,6 +4,7 @@ import { onReservedAreas } from '../bloxity.js'
 // classes. Nothing about those areas is hard-coded: the numbers always come from the SDK wrapper.
 //   --top      lowest reserved edge above the middle of the screen (centred text starts here)
 //   --top-all  lowest reserved edge anywhere (full-width things start here)
+//   --chat-r   right edge of the chat under the toolbar
 //   --left-top same, for things on the left third
 const listeners = new Set()
 export const layout = { portrait: false, compact: false, top: 0, topAll: 0, w: 0, h: 0 }
@@ -23,6 +24,8 @@ function apply() {
   const right = areas.reduce((m, a) => (a.width && a.height && a.left < w / 2 ? Math.max(m, a.left + a.width) : m), 0)
   const beside = w - right >= 440 && !layout.portrait
   const s = document.documentElement.style
+  // Right edge of what sits under the toolbar on the left (chat).
+  s.setProperty('--chat-r', `${Math.round(areas.reduce((m, a) => (a.width && a.height && a.top > 20 && a.left < w * 0.3 ? Math.max(m, a.left + a.width) : m), 0))}px`)
   s.setProperty('--dlg-l', `${beside ? Math.round(right) + 8 : 8}px`)
   s.setProperty('--dlg-t', `${beside ? 8 : Math.round(layout.topAll) + 6}px`)
   s.setProperty('--top', `${Math.round(layout.top)}px`)

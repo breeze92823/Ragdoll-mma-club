@@ -40,7 +40,7 @@ export function installPlatform(game, ui) {
   rewards.onPlayerEvent((event, data) => {
     if (event === 'play_emote' && typeof data === 'string') {
       if (game.mode === 'fight' && (fighting() || mySide() < 0)) return
-      ;(game.mode === 'fight' ? fighters[mySide()].emote : lobby.emote).play(data)
+      ;(game.mode === 'fight' ? fighters[mySide()].emote : game.mode === 'lobby' ? lobby.emote : fighters[0].emote).play(data)
       net.send('emote', { id: data })
       if (game.mode === 'fight') {
         arena.crowd(0.9)
@@ -85,7 +85,7 @@ export function installPlatform(game, ui) {
       if (i >= 0) hud.chat(i, m.short)
       return
     }
-    if (m.isLocalPlayer) return bloxity.bubble(lobby.group, m.short, 2.35)
+    if (m.isLocalPlayer) return bloxity.bubble(game.mode === 'lobby' ? lobby.group : fighters[0].group, m.short, 2.35)
     const v = game.others.byUser(m.userId)
     if (v) game.others.bubble(v, m.short)
   })
@@ -98,13 +98,15 @@ export function installPlatform(game, ui) {
     friends = await rewards.friendIds()
     const party = (await rewards.partyMembers()).map((p) => p.userId)
     party.forEach((id) => friends.add(id))
+    game.friends = friends
+    game.versus.update()
     game.party = new Set(party)
   })
   net.on('players', (state) => {
     state.players?.forEach((p, id) => {
       if (id === net.id || !p.userId || greeted.has(id) || !friends.has(p.userId)) return
       greeted.add(id)
-      if (game.mode === 'lobby') {
+      if (game.idle) {
         audio.play('cheer', { gain: 0.7 })
         menu.toast(`${p.username} is in the gym!`)
       }
@@ -150,12 +152,13 @@ export function installPlatform(game, ui) {
   show.inputFilter = (read) => (game.adBreak ? () => packInput(0, 0, 1) : read)
 
   // --- Which screen is open ---
+  const screenOf = (m) => (m === 'menu' || m === 'versus' ? 'menu' : m === 'lobby' ? 'lobby' : 'gameplay')
   const setMode = game.setMode
   game.setMode = (m) => {
     setMode(m)
-    rewards.screen(m === 'title' ? 'menu' : m === 'lobby' ? 'lobby' : 'gameplay')
+    rewards.screen(screenOf(m))
   }
-  menu.on.panel = (id) => rewards.screen(id ? 'panel' : game.mode === 'lobby' ? 'lobby' : 'gameplay')
+  menu.on.panel = (id) => rewards.screen(id ? 'panel' : screenOf(game.mode))
   game.onResults = () => rewards.screen('results')
   game.onFightStart = () => {
     rewards.gameplay(true)
@@ -273,7 +276,7 @@ export function installPlatform(game, ui) {
   }
   // Now and then Bloxity lets the game offer one item, only at a quiet moment in the lobby.
   const popup = async () => {
-    if (game.mode !== 'lobby' || menu.isOpen || !videosOn() || ui.querySelector('.offer')) return
+    if (!['menu', 'lobby'].includes(game.mode) || menu.isOpen || menu.daily.isOpen || !videosOn() || ui.querySelector('.offer')) return
     if (!config) await refreshConfig()
     const list = offers()
     if (!list.length || !(await rewards.takePopupTurn())) return

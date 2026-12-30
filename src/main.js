@@ -83,6 +83,7 @@ bloxity.loadingStep('Taping gloves')
 await Promise.race([game.load(), new Promise((r) => setTimeout(r, 6000))])
 
 let last = performance.now()
+let halfDt = 0
 let frames = 0
 // The portal's "Show FPS" setting.
 let fpsAt = 0
@@ -99,7 +100,9 @@ const loop = (now) => {
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.1)) // the first frame can be older than `last`
   last = now
   governor.frame(dt)
-  game.update(dt)
+  // Behind an open window every second frame is enough.
+  if (game.covered && (halfDt = halfDt ? 0 : dt)) return
+  game.update(game.covered ? dt * 2 : dt)
   postfx.render()
   if (++frames === 2) bloxity.notifyFirstFrame()
   if (bloxity.settings.show_fps) showFps(now)

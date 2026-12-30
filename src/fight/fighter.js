@@ -104,6 +104,7 @@ export class Fighter {
       return { zone, size, mesh: m, level: 0 }
     })
     this.smooth.copyFrom(P.STAND)
+    this.gear?.setVisible(this.group.visible) // dressed while off screen
     this.refreshLimbs()
   }
   // Remembers the avatar's own limb lengths (again after a proportions change).

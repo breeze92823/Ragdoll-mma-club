@@ -21,14 +21,14 @@ const BOARDS = [
 ]
 const side = (position, ...sizes) => ({ position, sizes })
 const SCREENS = {
-  menu: { slots: [side('middle-left', '300x600', '160x600'), side('middle-right', '300x600', '160x600')] },
+  menu: {}, // the fighter and the buttons fill it: no banners
   lobby: { slots: [side('middle-left', '160x600', '300x250')] },
   results: { slots: [side('middle-left', '160x600'), side('bottom-center', '728x90', '320x50')] },
   panel: { slots: [side('middle-left', '300x600', '160x600')] },
   gameplay: {}, // reported, never shown: no banners during a fight
 }
 // Where this game's own interface sits on each screen.
-const KEEP_FREE = { menu: ['bottom-center'], lobby: ['top-right', 'middle-right', 'bottom-center'], results: ['bottom-right'], panel: ['top-right', 'middle-right', 'bottom-right'], gameplay: [] }
+const KEEP_FREE = { menu: [], lobby: ['top-right', 'middle-right', 'bottom-center'], results: ['bottom-right'], panel: ['top-right', 'middle-right', 'bottom-right'], gameplay: [] }
 
 export function setup() {
   safe((s) => s?.leaderboard?.define?.(BOARDS))

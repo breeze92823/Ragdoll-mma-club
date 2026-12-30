@@ -2,6 +2,7 @@
 // so motion can be judged from a single screenshot.
 import * as sim from './shared/sim.js'
 import { think } from './shared/bot.js'
+import { audit } from './uiAudit.js'
 
 const { packInput } = sim
 
@@ -27,6 +28,7 @@ export function installDev(hooks) {
       return s.state
     },
     think,
+    audit,
     sim,
     // The opponent stands still; the player keeps the real controls.
     stillFoe() {

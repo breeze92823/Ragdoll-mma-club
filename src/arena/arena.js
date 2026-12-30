@@ -347,6 +347,7 @@ export function createArena(renderer) {
   // --- Mood ---
   const MOODS = {
     title: { key: 260, hemi: 0.35, beam: 0.085, ring: 1, sweep: 1.7, front: 0.5 },
+    menu: { key: 330, hemi: 0.5, beam: 0.022, ring: 1, sweep: 1.5, front: 0.85 },
     walkout: { key: 60, hemi: 0.4, beam: 0.09, ring: 0.6, sweep: 1.5, front: 1.0 },
     fight: { key: 320, hemi: 0.55, beam: 0.025, ring: 1, sweep: 0.8, front: 0.7 },
     ko: { key: 330, hemi: 0.3, beam: 0.03, ring: 0.5, sweep: 0.3, front: 0.8 },
@@ -376,6 +377,7 @@ export function createArena(renderer) {
     },
     mood(name) {
       goal = MOODS[name] ?? MOODS.fight
+      beams.count = name === 'menu' ? 5 : BEAMS // faint there, but every one covers the whole picture
     },
     accent: null,
     // Rows of text on every screen in the hall. Redrawn only when it changes.
