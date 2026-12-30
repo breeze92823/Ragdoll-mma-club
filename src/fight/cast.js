@@ -162,7 +162,29 @@ const LOOKS = {
   // Used for the player when there is no Bloxity avatar to wear.
   rookie: { skin: '#e3b08a', hair: '#3a2618', cut: 'quiff', eyes: '#2f6fb0', shirt: '#2f3a52', trousers: '#23262f', body: {} },
 }
-export const lookOf = (id) => LOOKS[id] ?? LOOKS.rookie
+// Rookie Cup opponents ('rookie-<n>'): every number is its own person, always the same one.
+const PEOPLE = {
+  skin: ['#f3cfb0', '#e9b48e', '#dba27c', '#c98d62', '#a56d45', '#7a4a2c', '#5b3420'],
+  hair: ['#15100d', '#3a2618', '#6b4426', '#c98a3c', '#f2d15a', '#9b3a16', '#4fc3ff', '#d43a78', '#5fbf6a', '#e8e8f0'],
+  cut: ['flat', 'quiff', 'bun', 'pony', 'afro', 'long', 'mohawk', 'bald'],
+  eyes: ['#3a2a1c', '#2f6fb0', '#3f7d50', '#7a5a2a'],
+  shirt: ['#2f3a52', '#b8323a', '#2f7d5a', '#e0a92e', '#6a4bb0', '#e9e7e0', '#23262f', '#d9669a'],
+  gloves: ['#1fa3e0', '#7a35b8', '#ff7a1f', '#2fb36a', '#e65a8d', '#ffd21f', '#3a3a44', '#19b3a6'],
+  shorts: [['#1b2f66', '#dfe7ff'], ['#17171d', '#ff7a1f'], ['#3d5b2c', '#e8e2b0'], ['#5a2a9c', '#ff9ae6'], ['#0c5f61', '#e6fffb'], ['#6b4426', '#f1ddb8'], ['#e9e7e0', '#1fa3e0']],
+}
+function person(n) {
+  const rand = mulberry32(n * 7919 + 11)
+  const pick = (list) => list[Math.floor(rand() * list.length)]
+  const [shorts, trim] = pick(PEOPLE.shorts)
+  const look = { seed: n + 20, skin: pick(PEOPLE.skin), hair: pick(PEOPLE.hair), cut: pick(PEOPLE.cut), eyes: pick(PEOPLE.eyes), gloves: pick(PEOPLE.gloves), shorts, trim, body: { height: 0.94 + rand() * 0.12, torsoScaleX: 0.9 + rand() * 0.2 } }
+  if (rand() < 0.65) look.shirt = pick(PEOPLE.shirt)
+  return look
+}
+export function lookOf(id) {
+  const n = /^rookie-(\d+)$/.exec(id)?.[1]
+  if (n) LOOKS[id] ??= person(Number(n))
+  return LOOKS[id] ?? LOOKS.rookie
+}
 export const gearOf = (id) => {
   const l = lookOf(id)
   return { gloves: l.gloves, shorts: l.shorts, trim: l.trim, wraps: l.wraps ?? '#f2f0ea' }

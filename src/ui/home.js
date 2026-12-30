@@ -1,8 +1,9 @@
 import { store } from '../store.js'
 import { play } from '../audio.js'
 import * as bloxity from '../bloxity.js'
-import { DAILY, PASS, PASS_STEP, levelOf, passTier } from '../shared/economy.js'
+import { CUP, DAILY, FIRST_WIN, PASS, PASS_STEP, UPGRADES, levelOf, passTier } from '../shared/economy.js'
 import { ART, FACE, ICONS, LOGO, coin } from './art.js'
+import { LADDER } from '../shared/ladder.js'
 import { button, countUp, el, esc, money } from './dom.js'
 
 // The main menu around the 3D fighter, the Daily Rewards window, and the coins that fly to the
@@ -23,6 +24,21 @@ export const spinReady = (p) => p.spins > 0 || Date.now() >= p.spinAt
 // A slanted, glowing button. `i` raises the hover note a little from button to button.
 export function plate(cls, html, fn, i = 0) {
   return button(html, `plate ${cls}`, fn, { sound: 'select', hover: { gain: 1.6, rate: 0.86 + i * 0.07 } })
+}
+
+// What to do next, one thing at a time: { text, sub, done 0..1, go: a name in Home's `on` }.
+export function nextGoal(p) {
+  if (p.cup < CUP.length) return { text: 'Rookie Cup', sub: p.cup === CUP.length - 1 ? 'Win the final' : `Fight ${p.cup + 1} of ${CUP.length}`, done: p.cup / CUP.length, go: 'fight' }
+  if (Object.keys(UPGRADES).every((u) => !p.up[u])) return { text: 'Train your first skill', sub: 'In Fighter, under Training', done: 0, go: 'fighter' }
+  if (!p.firstWin) return { text: 'Beat another player online', sub: p.onlineWins ? 'Claim your reward' : what(FIRST_WIN), done: Math.min(1, p.onlineWins), go: p.onlineWins ? 'missions' : 'fight' }
+  if (p.step < LADDER.length) return { text: `Beat ${LADDER[p.step].name}`, sub: `Career fight ${p.step + 1} of ${LADDER.length}`, done: p.step / LADDER.length, go: 'career' }
+  return null
+}
+// Tomorrow's daily reward, once today's has been taken.
+export function tomorrow(p) {
+  if (dailyReady(p)) return ''
+  const day = p.dailyDay % DAILY.length
+  return `Tomorrow: ${what(DAILY[day])}`
 }
 
 export class Home {
@@ -50,7 +66,8 @@ export class Home {
     add('missions', 'Missions', ICONS.target, 4)
     add('gym', 'Gym', ICONS.gym, 5)
     add('learn', 'Learn', ICONS.learn, 6)
-    this.left.append(nav)
+    this.goal = plate('p-goal', '<b></b><small></small><em></em><i><u></u></i>', () => this.goalGo && on[this.goalGo](), 1)
+    this.left.append(this.goal, nav)
     this.nav = nav
 
     this.right = el('div', 'hub-r')
@@ -79,7 +96,7 @@ export class Home {
     return !this.el.classList.contains('hidden')
   }
   get navTop() {
-    return this.left.offsetTop + this.nav.offsetTop
+    return this.left.offsetTop + (this.goal.offsetHeight ? this.goal : this.nav).offsetTop
   }
   show(on) {
     if (on === this.visible) return
@@ -122,6 +139,15 @@ export class Home {
     this.pass.querySelector('.ptier u').style.transform = `scaleX(${tier >= PASS.length ? 1 : (p.passXp - tier * PASS_STEP) / PASS_STEP})`
     this.pass.querySelector('.ptier small').textContent = `Tier ${tier}`
     this.note.textContent = store.saved ? '' : store.remote ? 'Playing as a guest: sign in to keep your progress.' : 'Offline: progress will not be saved.'
+    const goal = nextGoal(p)
+    this.goalGo = goal?.go
+    this.goal.classList.toggle('hidden', !goal)
+    if (goal) {
+      this.goal.querySelector('b').textContent = goal.text
+      this.goal.querySelector('small').textContent = goal.sub
+      this.goal.querySelector('em').textContent = tomorrow(p)
+      this.goal.querySelector('u').style.transform = `scaleX(${goal.done})`
+    }
     this.dots.daily.classList.toggle('hidden', !dailyReady(p))
     this.dots.shop.classList.toggle('hidden', p.crates < 1)
     this.dots.learn.classList.toggle('hidden', p.fights > 0)

@@ -1,9 +1,15 @@
 import { play } from '../audio.js'
-import { levelOf } from '../shared/economy.js'
+import { CUP, levelOf } from '../shared/economy.js'
 import { store } from '../store.js'
 import { ICONS } from './art.js'
 import { el, esc } from './dom.js'
 import { clock, face, plate } from './home.js'
+
+export const cupText = ({ fight, of }) => `Rookie Cup · ${fight === of ? 'The final' : `Fight ${fight} of ${of}`}`
+export const rivalText = (r) => `Rival match · ${r.wins > r.losses ? 'You lead' : r.wins < r.losses ? 'They lead' : 'All square'} ${Math.max(r.wins, r.losses)}-${Math.min(r.wins, r.losses)}`
+// How far somebody is in the Rookie Cup, or null when it is over for them.
+export const cupOf = (p) => (p.cup < CUP.length ? { fight: p.cup + 1, of: CUP.length } : null)
+export const cupPips = ({ fight, of }) => `<span class="cup-pips">${Array.from({ length: of }, (_, i) => `<i class="${i < fight - 1 ? 'on' : i === fight - 1 ? 'now' : ''}"></i>`).join('')}</span>`
 
 // The multiplayer screen: you on the red side, a question mark on the blue side, and in the middle
 // how to find somebody. When an opponent is found it becomes the VS countdown.
@@ -14,7 +20,7 @@ export class Versus {
     this.view = 'main'
     this.invited = new Map() // id -> until when
     this.el = el('div', 'vsx hidden')
-    this.el.innerHTML = '<h1>Multiplayer<i></i></h1><div class="q">?</div><div class="tag l"></div><div class="tag r"></div><div class="vs hidden"><b>VS</b><em></em></div>'
+    this.el.innerHTML = '<h1>Multiplayer<i></i></h1><div class="q">?</div><div class="tag l"></div><div class="tag r"></div><div class="vs hidden"><b>VS</b><small class="hidden"></small><em></em></div>'
     this.back = plate('p-back', `${ICONS.back}<b>Back</b>`, () => this.goBack())
     this.box = el('div', 'find')
     this.el.append(this.back, this.box)
@@ -78,25 +84,26 @@ export class Versus {
 
   draw() {
     const online = this.on.online()
+    const cup = online ? cupOf(store.profile) : null
     if (this.view === 'main') {
-      if (!this.fresh(`main${online}`)) return
+      if (!this.fresh(`main${online}${cup?.fight}`)) return
       this.box.innerHTML = '<h2>Find a fight</h2>'
       const row = (cls, icon, name, sub, fn, i) => {
         const b = plate(cls, `${icon}<b>${name}<small>${sub}</small></b><u class="go">${ICONS.arrow}</u>`, fn, i)
         this.box.append(b)
         return b
       }
-      row('f-red', ICONS.bolt, 'Quick match', 'The next free fighter', () => this.on.quick(), 0)
+      row('f-red', ICONS.bolt, 'Quick match', cup ? cupText(cup) : 'Someone near your level', () => this.on.quick(), 0)
       row('f-blue', ICONS.people, 'From server', 'Pick someone in this gym', () => this.go('server'), 2)
       row('f-grey', ICONS.friends, 'VS friend', 'Friends in this gym', () => this.go('friends'), 4)
       if (!online) this.box.append(el('p', 'off', 'Not connected yet. Trying again in the background…'))
       return
     }
     if (this.view === 'search') {
-      if (!this.fresh(`search${online}${this.offerBot}`)) return
+      if (!this.fresh(`search${online}${this.offerBot}${cup?.fight}`)) return
       const bot = !online || this.offerBot
-      this.box.innerHTML = `<h2>${online ? 'Looking for an opponent' : 'No connection'}</h2>${online ? '<div class="radar"><i></i><i></i><i></i><span class="since">0:00</span></div>' : ''}<p class="off">${online ? (bot ? 'Nobody is free yet. Fight a bot while we keep looking?' : 'The first free fighter in your gym.') : 'Online fights are not available right now. You can still fight a bot.'}</p>`
-      if (bot) this.box.append(plate('f-gold', `${ICONS.bot}<b>Fight a bot</b><u class="go">${ICONS.arrow}</u>`, () => this.on.bot(), 2))
+      this.box.innerHTML = `<h2>${online ? 'Looking for an opponent' : 'No connection'}</h2>${online ? '<div class="radar"><i></i><i></i><i></i><span class="since">0:00</span></div>' : ''}<p class="off">${online ? (bot ? 'No good match yet. Spar with a bot at your level while we keep looking?' : 'Finding someone near your level.') : 'Online fights are not available right now. You can still fight a bot.'}</p>${cup ? `<p class="cup-line">${cupText(cup)}</p>${cupPips(cup)}` : ''}`
+      if (bot) this.box.append(plate('f-gold', `${ICONS.bot}<b>${online ? 'Spar with a bot' : 'Fight a bot'}</b><u class="go">${ICONS.arrow}</u>`, () => this.on.bot(), 2))
       this.box.append(plate('f-grey', `${ICONS.back}<b>Cancel</b>`, () => this.goBack()))
       return
     }
@@ -160,13 +167,17 @@ export class Versus {
   }
 
   // The opponent steps out of the shadow: VS, 3, 2, 1. Resolves false when the screen was left.
-  async reveal(people, onCount) {
+  // note: one line under VS, such as the Rookie Cup fight or a rivalry.
+  async reveal(people, onCount, note = '') {
     this.revealing = true
     this.view = 'main'
     this.invited.clear()
     this.el.classList.add('found')
     this.tag(0, people[0])
     this.tag(1, people[1])
+    const told = this.vs.querySelector('small')
+    told.classList.toggle('hidden', !note)
+    told.textContent = note
     const n = this.vs.querySelector('em')
     n.textContent = ''
     this.vs.classList.remove('hidden')

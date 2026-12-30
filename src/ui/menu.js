@@ -93,9 +93,10 @@ export class Menu {
     const missions = challengesOf(p.challengeDay).some((c) => (p.challenge[c.id] ?? 0) >= c.goal && !p.challengeClaimed.includes(c.id))
     const train = Object.keys(UPGRADES).some((u) => p.up[u] < UPGRADE_MAX && p.cash >= upgradeCost(p.up[u]))
     dot('daily', dailyReady(p))
-    dot('missions', missions || p.spins > 0)
+    const firstWin = p.onlineWins > 0 && !p.firstWin
+    dot('missions', missions || firstWin || p.spins > 0)
     dot('train', train)
-    this.onDots?.({ missions, fighter: train })
+    this.onDots?.({ missions: missions || firstWin, fighter: train })
     this.sub.textContent = 'Fight other players'
     this.saveNote.textContent = store.saved ? '' : store.remote ? 'Playing as a guest: sign in to keep your progress.' : 'Offline: progress will not be saved.'
     if (this.isOpen && !this.busy) this.draw()
@@ -207,12 +208,13 @@ export class Menu {
   draw_shop(p) {
     const tabs = this.shopTabs(p)
     const grid = el('div', 'grid')
-    for (const i of ITEMS.filter((x) => x.slot === this.shopSlot)) {
+    for (const i of ITEMS.filter((x) => x.slot === this.shopSlot && (!x.prize || p.owned.includes(x.id) || p.cup < CUP.length))) {
       const owned = p.owned.includes(i.id)
       const on = p.gear[i.slot] === i.id
       const c = el('div', `card ${on ? 'on' : ''}`, `<div class="pic" style="--k:${RARITIES[i.rarity].color}">${pic(i)}</div><b>${esc(i.name)}</b><small style="color:${RARITIES[i.rarity].color}">${RARITIES[i.rarity].name}</small>`)
       if (on) c.append(el('span', 'tag', 'WORN'))
       else if (owned) c.append(button('Wear', '', () => this.do('equip', { id: i.id }, () => this.on.gear?.(i.slot))))
+      else if (i.prize) c.append(el('span', 'tag dim', `${i.prize} PRIZE`))
       else if (i.video) c.append(el('span', 'tag dim', 'VIDEO REWARD'))
       else {
         const b = button(money(i.price), 'gold', () => this.do('buy', { id: i.id }, () => (play('coin'), this.toast(`${i.name} is yours`), this.on.gear?.(i.slot))))
@@ -237,7 +239,7 @@ export class Menu {
       else c.append(button('Get more', '', () => ((this.shopSlot = slot), this.open('shop'))))
       gear.append(c)
     }
-    this.frame('Fighter', [stats, gear, el('h3', '', 'Training'), ...this.upgradeRows(p)])
+    this.frame('Fighter', [...(p.cupWon ? [el('p', 'champ-title', 'Rookie Cup champion')] : []), stats, gear, el('h3', '', 'Training'), ...this.upgradeRows(p)])
   }
   draw_train(p) {
     this.frame('Train', this.upgradeRows(p), '<p class="lead">Each level is worth 3% in career fights. Online the effect is capped at 10%, so skill decides.</p>')
@@ -329,6 +331,14 @@ export class Menu {
 
   draw_missions(p) {
     const ch = el('div', 'chal', `<h3>Today’s challenges</h3><p class="lead">New ones in ${Math.floor(untilTomorrow() / 3600000)}h ${Math.floor(untilTomorrow() / 60000) % 60}m</p>`)
+    if (!p.firstWin) {
+      const n = Math.min(1, p.onlineWins)
+      const row = el('div', 'up', `<div><b>Beat another player online</b><small>Once · win a quick match against a player in your gym</small><i class="bar"><u style="width:${n * 100}%"></u></i></div>`)
+      const prize = rewardText(FIRST_WIN)
+      if (n) row.append(button(prize, 'gold', (b) => { const at = b.getBoundingClientRect(); this.do('claimFirstWin', {}, () => (play('claim'), this.coins({ getBoundingClientRect: () => at }))) }))
+      else row.append(el('span', 'tag', prize))
+      ch.append(row)
+    }
     for (const c of challengesOf(p.challengeDay)) {
       const n = Math.min(c.goal, p.challenge[c.id] ?? 0)
       const got = p.challengeClaimed.includes(c.id)

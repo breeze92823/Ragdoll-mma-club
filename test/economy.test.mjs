@@ -18,6 +18,38 @@ test('a win by knockout pays about the reference amounts', () => {
   assert.ok(r.xp >= 100 && r.xp <= 125, String(r.xp))
   assert.equal(p.cash, 300 + r.cash + r.levels.reduce((n, l) => n + l.cash, 0))
 })
+test('fighting the same person again and again pays a part of everything, once', () => {
+  const at = (share) => E.settleFight(fresh(), fightState(), 0, { now: NOW, share, mult: { cash: 2, xp: 2 } })
+  const full = at(1)
+  const half = at(0.5)
+  assert.ok(Math.abs(half.cash - full.cash / 2) <= 3, `${half.cash} of ${full.cash}`)
+  assert.ok(Math.abs(half.xp - full.xp / 2) <= 1)
+})
+test('the Rookie Cup pays every finished fight once, and its final has to be won', () => {
+  const p = fresh()
+  const go = (over, cup = true) => E.settleFight(p, fightState(over), 0, { now: NOW, cup }).cup
+  assert.equal(go({}, false), null)
+  assert.equal(go({ winner: 1, method: 'FORFEIT' }), null)
+  assert.equal(go({ winner: 1 }).got.cash, 150)
+  for (let i = 0; i < 3; i++) go({})
+  assert.ok(p.owned.includes('gl-rookie'))
+  assert.ok(go({ winner: 1 }).again)
+  assert.deepEqual([p.cup, p.cupWon], [4, false])
+  assert.ok(go({}).champion)
+  assert.ok(p.cupWon && p.owned.includes('sh-rookie'))
+  assert.equal(go({}), null)
+  assert.deepEqual([E.readProfile(p, NOW).cup, E.readProfile({ fights: 9 }, NOW).cup, E.readProfile({ fights: 1 }, NOW).cup], [5, 5, 0])
+})
+test('the first win against a player pays once, and cup prizes are never sold', () => {
+  const p = fresh()
+  const go = (a) => E.act(p, a, NOW, () => 0.5)
+  p.cash = 1e6
+  assert.equal(go({ type: 'claimFirstWin' }).ok, false)
+  p.onlineWins = 1
+  assert.equal(go({ type: 'claimFirstWin' }).got.cash, E.FIRST_WIN.cash)
+  assert.equal(go({ type: 'claimFirstWin' }).ok, false)
+  assert.equal(go({ type: 'buy', id: 'sh-rookie' }).ok, false)
+})
 test('losing still pays, quitting does not', () => {
   assert.ok(E.settleFight(fresh(), fightState({ winner: 1 }), 0, { now: NOW }).cash > 80)
   const r = E.settleFight(fresh(), fightState({ winner: 1, method: 'FORFEIT' }), 0, { now: NOW })

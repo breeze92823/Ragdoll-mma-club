@@ -9,6 +9,7 @@ import { player } from './player.js'
 import { store } from './store.js'
 import { unpackLook } from './avatar/build.js'
 import { button, el, esc } from './ui/dom.js'
+import { cupText, rivalText } from './ui/versus.js'
 
 // Everything that involves other people: finding a fight, challenges, rematches, spectating, the
 // lobby crowd, and what happens when the connection drops.
@@ -46,10 +47,19 @@ export function installOnline(game, ui) {
     if (searching && game.mode === 'versus') game.versus.offer()
   })
 
+  // No real player nearby: the next Rookie Cup opponent steps in.
+  net.on('cup', () => {
+    if (!searching || game.mode !== 'versus' || session) return
+    searching = false
+    game.botFight('cup')
+  })
+
   // --- Bot fights are checked by the server ---
+  // step: a career fighter; null: a sparring bot about as good as you, 'cup': the next Rookie Cup
+  // opponent; the server picks those two.
   game.beginBot = async (step) => {
     if (!net.room || !net.matches) return null
-    const r = await net.request('botStart', { step })
+    const r = await net.request('botStart', step === null ? { spar: true } : step === 'cup' ? { cup: true } : { step })
     return r.ok ? r : null
   }
   game.endBot = async (log) => {
@@ -133,7 +143,7 @@ export function installOnline(game, ui) {
         const x = net.players?.get(m.seats[i])
         return { name: p.name, pfp: p.pfp, level: x?.level ?? 1, wins: x?.wins ?? 0, losses: x?.losses ?? 0 }
       }
-      await game.versus.reveal(people.map(card))
+      await game.versus.reveal(people.map(card), null, [m.cup && cupText(m.cup), m.rival && rivalText(m.rival)].filter(Boolean).join(' · '))
       if (session !== s) return
     }
     game.setMode('fight')
@@ -192,7 +202,11 @@ export function installOnline(game, ui) {
     rewardWaits = null
   })
   const reward = () => new Promise((ok, fail) => {
-    const take = (r) => (r.ok ? ok(r.res) : fail(new Error(r.reason)))
+    const take = (r) => {
+      if (r.rival) menu.toast(`New rival: ${r.rival}. You two keep it close!`)
+      if (r.ok) ok(r.res)
+      else fail(new Error(r.reason))
+    }
     if (lastReward) {
       take(lastReward)
       lastReward = null
@@ -313,7 +327,7 @@ export function installOnline(game, ui) {
     online: canPlay,
     quick: () => search(true),
     stop: () => search(false),
-    bot: () => game.career(Math.min(store.profile.step, 19)),
+    bot: () => (canPlay() ? game.spar() : game.career(Math.min(store.profile.step, 19))),
     watch,
     invite: async (id) => (await net.request('challenge', { to: id })).ok,
     people(friendsOnly) {

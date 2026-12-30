@@ -11,7 +11,7 @@ import { store } from '../store.js'
 //   net.request / net.send
 const LOCAL = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? `http://${location.hostname}:2567` : '')
 const handlers = new Map()
-const TYPES = ['hello', 'profile', 'leaderboard', 'matched', 'snap', 'over', 'reward', 'challenge', 'declined', 'rematch', 'away', 'offerBot', 'skipped', 'wantsSkip', 'free', 'knobs', 'trouble', 'replaced']
+const TYPES = ['hello', 'profile', 'leaderboard', 'matched', 'snap', 'over', 'reward', 'challenge', 'declined', 'rematch', 'away', 'offerBot', 'cup', 'skipped', 'wantsSkip', 'free', 'knobs', 'trouble', 'replaced']
 const emit = (type, m) => {
   for (const fn of handlers.get(type) ?? []) {
     try {

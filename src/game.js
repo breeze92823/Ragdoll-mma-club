@@ -33,7 +33,7 @@ import { installTutorial } from './tutorial.js'
 import { MenuStage } from './menuStage.js'
 import { installArt } from './ui/art.js'
 import { Home } from './ui/home.js'
-import { Versus, identify } from './ui/versus.js'
+import { Versus, cupText, identify } from './ui/versus.js'
 import './ui/ui.css'
 import './ui/home.css'
 
@@ -122,6 +122,11 @@ export function createGame(stage) {
   const foeOf = (step) => {
     const f = ladderAt(step)
     return { name: f.name, nick: f.nick, bot: true, fighter: f, cast: f.id, colors: gearOf(f.id), fx: { ko: null, walkout: step % 5 === 4 ? { fx: 'fire', color: '#ff6a1f' } : { fx: 'sparks', color: '#ffc46a' }, pose: ['RAISE_R', 'TAUNT', 'FLEX', 'BOTH_UP'][step % 4] } }
+  }
+  // setup: the server's { foe: { name, look }, fight }. In a cup everybody has won the fights before.
+  const rookie = ({ foe, fight }) => {
+    const cast = `rookie-${foe.look}`
+    return { name: foe.name, cast, colors: gearOf(cast), wins: fight - 1, losses: 0, fx: { ko: null, walkout: { fx: 'sparks', color: '#ffc46a' }, pose: ['RAISE_R', 'TAUNT', 'FLEX', 'BOTH_UP'][foe.look % 4] } }
   }
   const worn = ['', '']
   const orders = [0, 0]
@@ -265,36 +270,66 @@ export function createGame(stage) {
       return this.botFight(step)
     },
 
+    // A bot about as good as the player, while the search goes on.
+    spar() {
+      return this.botFight(null)
+    },
+
+    // step: who from the career ladder; null: sparring; 'cup': the Rookie Cup. The server picks the
+    // last two.
     async botFight(step) {
       if (this.busy) return
       this.busy = true
       menu.close()
-      const foe = ladderAt(step)
-      const people = [me(), foeOf(step)]
+      const cup = step === 'cup'
+      const spar = step === null
       let setup
       try {
         setup = this.beginBot ? await this.beginBot(step) : null
       } catch {
         setup = null
       }
+      if (cup && !setup) {
+        this.busy = false // a real opponent was found at the last moment, or the connection is gone
+        return
+      }
+      if (cup) step = setup.step
+      // No server after all: the next career fighter.
+      if (spar) step = setup ? setup.step : Math.min(store.profile.step, LADDER.length - 1)
+      const foe = ladderAt(step)
+      const people = [me(), cup ? rookie(setup) : foeOf(step)]
+      const sparring = spar && !!setup
+      const title = foe.champion && !sparring && !cup
       const seed = setup?.seed ?? (Math.random() * 2 ** 31) | 0
       const mods = setup?.mods ?? modsFor(store.profile.up)
       await dressFighters(people)
+      if (cup) {
+        show.stop()
+        menuStage.versus(true)
+        menuStage.flurry()
+        const p = people[1]
+        const stay = await this.versus.reveal([this.versus.mine(), { name: p.name, pfp: '', wins: p.wins, losses: p.losses }], null, cupText(setup))
+        if (!stay || mode !== 'versus') {
+          this.busy = false
+          this.quitBot?.()
+          return
+        }
+      }
       this.setMode('fight')
       this.busy = false
-      const full = first || (foe.champion && step === store.profile.step)
+      const full = first || (cup && setup.fight === setup.of) || (title && step === store.profile.step)
       first = false
       let session = null
       const state = await show.run({
-        people, me: 0, full, note: foe.champion ? 'TITLE FIGHT' : '',
-        session: () => (session = new LocalSession({ seed, modsA: mods, bot: botFor(step, seed), revives: setup?.revives ?? 0 })),
+        people, me: 0, full, note: title ? 'TITLE FIGHT' : sparring ? 'SPARRING' : cup ? (setup.fight === setup.of ? 'ROOKIE CUP FINAL' : 'ROOKIE CUP') : '',
+        session: () => (session = new LocalSession({ seed, modsA: mods, bot: botFor(step, seed, setup?.level), revives: setup?.revives ?? 0 })),
         onStart: (f) => this.onFightStart?.(f, { bot: true }),
         onEnd: (s) => this.onFightEnd?.(s, { bot: true }),
         fallen: (f) => this.fallen?.(f, session),
       })
       if (!state) return
       const pending = setup ? this.endBot(session.log, session.state) : Promise.resolve(store.settle(state, 0, { mode: 'career', foeStep: step }))
-      this.results({ state, me: 0, people, pending, again: () => this.botFight(step), next: () => this.fightNext() })
+      this.results({ state, me: 0, people, pending, again: cup ? null : () => this.botFight(sparring ? null : step), next: () => (cup ? this.multiplayer(true) : this.fightNext()) })
     },
 
     // pending: a promise of settleFight's answer (from the server or from here).
@@ -316,12 +351,18 @@ export function createGame(stage) {
       }
       if (!n.isConnected || !res) return
       cards.fill(n, res)
-      if (!res.levels.length && !res.belt) return
+      if (res.cup?.again) n.querySelector('.note').textContent = 'So close! The final is still yours to win: go again.'
+      if (!res.levels.length && !res.belt && !res.cup?.got) return
       await new Promise((r) => setTimeout(r, 2300))
       if (!n.isConnected) return
       if (res.belt) {
         audio.play('roar')
         await cards.levelUp('CHAMPION', { cash: 0, crates: 0 }, 'NEW BELT HOLDER')
+      }
+      if (res.cup?.got) {
+        const { fight, of, champion, got } = res.cup
+        if (champion) audio.play('roar')
+        await cards.levelUp(champion ? 'CHAMPION' : `${fight} of ${of}`, { ...got, item: got.item && item(got.item).name }, 'ROOKIE CUP')
       }
       for (const l of res.levels) await cards.levelUp(`Level ${l.level}`, l)
     },

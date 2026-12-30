@@ -1,7 +1,7 @@
 import * as audio from './audio.js'
 import { LocalSession } from './fight/session.js'
-import { BODY_KICK, CROSS, HEAD, HEAD_KICK, JAB, LEG_KICK, MOVES, RAGE_STRIKE, isCross } from './shared/moves.js'
-import { ATTACK, IDLE, NO_INPUT, packInput, step as tick } from './shared/sim.js'
+import { BODY_KICK, CROSS, DODGE, HEAD, HEAD_KICK, JAB, LEG_KICK, MOVES, RAGE_STRIKE, TICK_RATE, isCross } from './shared/moves.js'
+import { ATTACK, DODGING, IDLE, NO_INPUT, inPress, packInput, step as tick, withoutPress } from './shared/sim.js'
 import { store } from './store.js'
 import { button, el } from './ui/dom.js'
 import { cap, touching } from './ui/keys.js'
@@ -24,7 +24,7 @@ const LESSONS = [
   { title: 'Kicks', show: ['leg', 'body', 'head'], need: ['kick'], goal: 3, each: KICKS, text: () => (touching() ? 'Swipe KICK down, tap it, then swipe it up.' : 'Land one of each: leg, body and head.') },
   { title: 'Block punches', show: ['guardHead'], need: ['block'], goal: 2, partner: CROSS, block: true, text: () => (touching() ? 'Hold BLOCK. Let 2 punches hit your guard.' : 'Hold SHIFT. Let 2 punches hit your guard.') },
   { title: 'Block body kicks', show: ['guardBody'], need: ['block'], goal: 2, partner: BODY_KICK, block: true, text: () => (touching() ? 'Hold BLOCK and slide your thumb down. Stop 2 kicks.' : 'Hold C. Stop 2 kicks.') },
-  { title: 'Dodge', show: ['dodge'], need: ['dodge'], goal: 2, partner: CROSS, power: true, slip: true, text: () => 'When this card flashes red, dodge! Do it 2 times.' },
+  { title: 'Dodge', show: ['dodge'], need: ['dodge'], goal: 2, partner: CROSS, power: true, slip: true, text: () => (touching() ? 'Wait for the red flash, then tap DODGE.' : 'Wait for the red flash, then press F.') },
   { title: 'Power hit', show: ['power'], need: ['punch'], goal: 2, partner: 'guard', smash: true, text: () => (touching() ? 'Hold PUNCH until your glove glows, then let go.' : 'Hold the cross until your glove glows, then let go.') },
   { title: 'Knock them out', show: ['jab', 'cross', 'head'], need: ['punch', 'kick'], goal: 3, seq: FINISH, finish: true, text: () => (touching() ? 'PUNCH, PUNCH, then swipe KICK up. Quick!' : 'Jab, cross, head kick, one right after the other!') },
 ]
@@ -38,7 +38,12 @@ const DRILLS = [
   { title: 'Rage strike', show: ['rage'], rage: true, text: () => 'The meter stays full here. Nothing stops it but a dodge.' },
 ].map((d) => ({ goal: 1, need: ['punch', 'kick', 'block', 'dodge', 'rage'], ...d }))
 const PARTNERS = [['', 'as needed'], ['stand', 'stands'], ['guard', 'blocks'], [CROSS, 'attacks']]
+const DODGE_NOW = () => (touching() ? 'Tap DODGE now!' : 'Press F now!')
 const CHEERS = ['Nice!', 'Great!', 'That’s it!', 'Perfect!']
+// The dodge lesson: red shows only while a dodge works, this many ticks into the held punch. Time
+// stands still there until the first dodge, and runs this slowly for the next one.
+const RED_AT = 12
+const SLOW = 0.2
 const REST = 1.1 // seconds of praise between lessons
 
 class LessonSession extends LocalSession {
@@ -51,9 +56,23 @@ class LessonSession extends LocalSession {
     this.state.f[1].x = 1.4
     this.remember(this.state)
   }
+  update(dt, readInput) {
+    if (this.paused || !this.lesson.now?.slip) return super.update(dt, readInput)
+    const speed = this.lesson.speed(this.state)
+    if (speed > 0) return super.update(dt * speed, readInput)
+    // Time stands still until the player dodges.
+    const ev = []
+    const input = readInput ? readInput() : NO_INPUT
+    if (inPress(input) === DODGE) {
+      this.acc = 0
+      this.tick(input, ev)
+    } else if (inPress(input)) this.lesson.hint(DODGE_NOW())
+    return ev
+  }
   tick(input, ev) {
     const s = this.state
     if (s.phase === 'over') return
+    if (this.lesson.now?.slip) input = this.lesson.only(s, input)
     this.remember(s)
     ev.push(...tick(s, input, this.lesson.partner(s)))
     if (s.phase === 'over') return
@@ -68,6 +87,11 @@ class LessonSession extends LocalSession {
     // Only the full combo ends it.
     const me = s.f[0]
     if (this.lesson.now?.finish && me.st === ATTACK && me.move === HEAD_KICK && me.link === 3) s.f[1].hp[HEAD] = 1
+    if (this.lesson.now?.slip) {
+      this.lesson.flash(s)
+      // On a slow device several ticks run in one frame: none may run past the red flash.
+      if (this.lesson.speed(s) < 1) this.acc = Math.min(this.acc, 0.99 / TICK_RATE)
+    }
   }
 }
 
@@ -154,6 +178,7 @@ class Lesson {
     this.step = 0 // how much of `seq` is done
     this.rest = 0
     this.marks = Array(this.now.goal).fill(false)
+    this.dodged = false // the last punch was dodged: the next one does not wait
     this.wait = 75 // ticks until the partner's first strike
     this.el.classList.remove('good', 'now')
     this.hint('')
@@ -205,6 +230,37 @@ class Lesson {
     audio.play('coin')
   }
 
+  // The dodge lesson. Red: the punch is so close that a dodge started now gets out of its way.
+  red(s) {
+    const [me, foe] = s.f
+    return foe.st === ATTACK && foe.hit === 0 && me.st !== DODGING && (foe.heavy > 0 || foe.charge >= RED_AT)
+  }
+  speed(s) {
+    return this.rest > 0 || !this.red(s) ? 1 : this.dodged ? SLOW : 0
+  }
+  flash(s) {
+    const on = this.rest <= 0 && this.red(s)
+    if (on === this.el.classList.contains('now')) return
+    this.el.classList.toggle('now', on)
+    document.body.dataset.lesson = on ? 'dodge' : ''
+    if (this.rest > 0) return
+    this.part('h2').textContent = on ? 'Dodge now!' : this.now.title
+    this.hint(on ? DODGE_NOW() : '')
+    if (on) audio.play('tick', { gain: 1.6, rate: 1.8 })
+  }
+  // Nothing but the dodge, so that no strike or step is in its way when the punch comes.
+  only(s, input) {
+    if (this.rest > 0) return input
+    const press = inPress(input)
+    const coming = s.f[1].st === ATTACK && s.f[1].hit === 0
+    if (press === DODGE) {
+      if (this.red(s)) return input
+      this.hint('Too early. Wait for the red flash.')
+    } else if (press) this.hint('Only dodge this time.')
+    if (coming) return NO_INPUT
+    return press === DODGE ? input : withoutPress(input)
+  }
+
   // What the partner does this tick.
   partner(s) {
     const [me, foe] = s.f
@@ -212,7 +268,7 @@ class Lesson {
     const does = (this.drills && PARTNERS[this.mode][0]) || L.partner || 'stand'
     // A held strike is seen through to its end.
     if (foe.st === ATTACK && L.power && !foe.heavy) {
-      this.el.classList.toggle('now', foe.charge >= 4)
+      if (!L.slip) this.el.classList.toggle('now', foe.charge >= 4)
       return packInput(0, 0, 0, 0, 1)
     }
     if (foe.st === ATTACK && foe.heavy) return NO_INPUT
@@ -230,7 +286,7 @@ class Lesson {
     if (s.stop === 0) this.wait--
     const near = d < 1.6
     this.el.classList.toggle('now', near && !L.power && !this.drills && this.wait < 24 && foe.st !== ATTACK)
-    if (near && this.wait <= 0 && foe.st === IDLE) {
+    if (near && this.wait <= 0 && foe.st === IDLE && !(L.slip && (me.st === DODGING || me.dodgeT > 0))) {
       this.wait = 80
       return packInput(0, 0, 0, does, L.power ? 1 : 0)
     }
@@ -249,11 +305,17 @@ class Lesson {
     }
     if (L.slip || L.counter) {
       if (e.k === 'slip' && e.i === 0) {
-        if (L.slip) this.count()
-        else this.hint('Now hit back!')
+        if (L.slip) {
+          this.dodged = true
+          this.count()
+          if (this.rest <= 0) this.hint('Great! Once more, in slow motion.')
+        } else this.hint('Now hit back!')
       } else if (L.counter && e.k === 'hit' && e.i === 0 && e.counter) this.count()
-      else if (e.k === 'dodge' && e.i === 0 && !this.el.classList.contains('now')) this.hint('Too early. Wait for the red flash.')
-      else if (e.k === 'hit' && e.i === 1) this.hint('Dodge as soon as the card flashes.')
+      else if (L.counter && e.k === 'dodge' && e.i === 0 && !this.el.classList.contains('now')) this.hint('Too early. Wait for the red flash.')
+      else if (e.k === 'hit' && e.i === 1) {
+        this.dodged = false // the next punch waits again
+        this.hint(L.slip ? 'Too late. The next one waits for you.' : 'Dodge as soon as the card flashes.')
+      }
       return
     }
     if (L.smash) {

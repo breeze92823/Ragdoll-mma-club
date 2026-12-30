@@ -91,6 +91,7 @@ export class Cards {
   // Fills in the reward side, now or when the server's answer arrives.
   fill(n, res) {
     if (!res) return
+    if (res.share < 1) n.querySelector('.note').textContent = 'You two fought a lot today: less Cash and XP until tomorrow.'
     const lines = n.querySelector('.lines')
     lines.innerHTML = res.lines.map((l, i) => `<div style="animation-delay:${0.15 + i * 0.16}s"><span>${esc(l.label)}</span><b>+${money(l.cash)}</b></div>`).join('')
     countUp(n.querySelector('.total b'), res.cash, { time: 700 + res.lines.length * 160, format: money, sound: 'coin' })
@@ -117,7 +118,7 @@ export class Cards {
   // One full-screen reveal; resolves when the player continues.
   levelUp(level, reward, extra = '') {
     return new Promise((done) => {
-      const n = this.add('levelup', `<div class="rays"></div><small>${extra || 'LEVEL UP!'}</small><h2>${esc(level)}</h2><div class="gifts">${reward.cash ? `<div><b>+${money(reward.cash)}</b><span>Cash</span></div>` : ''}${reward.crates ? `<div><b>+${reward.crates} Crate${reward.crates > 1 ? 's' : ''}</b><span>Open it in the lobby</span></div>` : ''}</div>`)
+      const n = this.add('levelup', `<div class="rays"></div><small>${extra || 'LEVEL UP!'}</small><h2>${esc(level)}</h2><div class="gifts">${reward.cash ? `<div><b>+${money(reward.cash)}</b><span>Cash</span></div>` : ''}${reward.crates ? `<div><b>+${reward.crates} Crate${reward.crates > 1 ? 's' : ''}</b><span>Open it in the lobby</span></div>` : ''}${reward.item ? `<div><b>${esc(reward.item)}</b><span>Yours to wear</span></div>` : ''}</div>`)
       n.append(button('Continue', 'gold big', () => {
         n.remove()
         done()
