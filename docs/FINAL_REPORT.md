@@ -27,7 +27,7 @@ All testing was local, on a Windows laptop with Intel Iris Plus graphics. Nothin
 | Player events | Done, needs testing on Bloxity | `platform.js` | Emote events only. Reset character and pointer lock: not run | - |
 | Ad breaks | Done, needs testing on Bloxity | `platform.js` | Bot fight pauses, sound stops, both resume (stand-in). Automatic block online: not run | - |
 | Rewarded ads | Done, needs testing on Bloxity | `platform.js`, backend `GymRoom.ts` | Double Cash paid exactly once (stand-in). Extra spin: button only | - |
-| Screen ads | Done, needs testing on Bloxity | `bloxityRewards.js` | Reported screens seen; real banner places not | Check banners do not cover buttons |
+| Screen ads | Banners off on every screen, needs checking on Bloxity | `bloxityRewards.js` | Calls seen in the stand-in | Check no banners show |
 | Death screen | Done, needs testing on Bloxity | `platform.js` | Countdown and CONTINUE with the stand-in | - |
 | Revive video | Done, needs testing on Bloxity | `platform.js`, `shared/sim.js` | GET UP! works once per fight; the server's replay check matches | - |
 | Video items | Done, needs testing on Bloxity | `platform.js`, backend `GymRoom.ts` | Fight Crate with the stand-in; Neon Gloves in automatic tests | - |

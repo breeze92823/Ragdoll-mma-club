@@ -29,7 +29,7 @@ notApplicable:
 - **Score** boards (online fights only, sent by the server): `weekly-wins`, `knockouts`, `win-streak`, `fastest-ko`. These ids are permanent.
 - **Video items**: `fight-crate` (1 video, repeatable), `cash-2x` (2, ten minutes), `neon-gloves` (4, permanent), `champ-shorts` (10, permanent, best).
 - **Rewarded videos**: `double-cash` (the last fight's Cash once more), `extra-spin` (one a day).
-- **Screens**: menu, lobby, results, panel, gameplay (never with banners).
+- **Screens**: only gameplay is declared and reported, with banners off. No screen banners anywhere.
 - **Event knobs**: `coinsMultiplier`, `xpMultiplier`, `koPower`, `crowdEnergy`, `arenaLight`, `confetti`.
 - **Ribbons**: `first_blood`, `untouchable`, `comeback_king`, `ten_second_ko`, `iron_wall`, `on_fire`, `champion`, `undisputed`.
 - **Characters** are the shared blocky rig: blocky heads, plain hands, straight legs. Keep covers in that style.

@@ -19,27 +19,20 @@ const BOARDS = [
   { id: 'win-streak', label: 'Best win streak', order: 'desc', mode: 'best', format: 'number', reset: 'none' },
   { id: 'fastest-ko', label: 'Fastest knockout', order: 'asc', mode: 'best', format: 'time', reset: 'none' },
 ]
-const side = (position, ...sizes) => ({ position, sizes })
-const SCREENS = {
-  menu: {}, // the fighter and the buttons fill it: no banners
-  lobby: { slots: [side('middle-left', '160x600', '300x250')] },
-  results: { slots: [side('middle-left', '160x600'), side('bottom-center', '728x90', '320x50')] },
-  panel: { slots: [side('middle-left', '300x600', '160x600')] },
-  gameplay: {}, // reported, never shown: no banners during a fight
-}
-// Where this game's own interface sits on each screen.
-const KEEP_FREE = { menu: [], lobby: ['top-right', 'middle-right', 'bottom-center'], results: ['bottom-right'], panel: ['top-right', 'middle-right', 'bottom-right'], gameplay: [] }
 
+// No screen banners anywhere: they cover the game and its buttons. A menu, lobby, results or panel
+// screen that is declared or reported gets Bloxity's own banner layout even when it is empty, so
+// only gameplay (banners off unless asked for) is ever named.
 export function setup() {
   safe((s) => s?.leaderboard?.define?.(BOARDS))
-  safe((s) => s?.ads?.declareScreens?.(SCREENS))
+  safe((s) => s?.ads?.declareScreens?.({ gameplay: {} }))
   for (const f of ['emotes', 'walks']) safe((s) => s?.game?.registerFeature?.(f))
 }
 let shown = ''
 export function screen(type) {
   if (type === shown) return
   shown = type
-  if (type) safe((s) => s?.ads?.screen?.(type, { skip: KEEP_FREE[type] }))
+  if (type === 'gameplay') safe((s) => s?.ads?.screen?.(type))
   else safe((s) => s?.ads?.hideScreen?.())
 }
 export function onAdBreak(start, end) {
