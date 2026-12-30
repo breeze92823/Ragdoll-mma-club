@@ -39,6 +39,8 @@ const held = new Set()
 const keyActions = new Map() // code -> fn, for one-shot keys (mode toggle, respawn...)
 let enabled = false // on only in the gym: menus, fights and results need the cursor
 let orbiting = false // right-drag fallback where pointer lock is refused
+let rightLock = false // the lock was taken by a right-drag and ends with it
+let dropLock = false // that drag ended before its lock landed: let go as soon as it does
 let canvas = null
 const touch = { x: 0, z: 0, sprint: false }
 
@@ -46,8 +48,16 @@ export const isLocked = () => !!canvas && document.pointerLockElement === canvas
 // Pointer lock can reject (sandboxed frame, post-Escape cooldown); that is not a fault.
 export function requestLock() {
   if (!enabled || inputState.frozen || !canvas || isLocked()) return
+  dropLock = false
   const r = canvas.requestPointerLock?.()
   if (r instanceof Promise) r.catch(() => {})
+}
+
+function endRightLock() {
+  if (!rightLock) return
+  rightLock = false
+  if (isLocked()) document.exitPointerLock?.()
+  else dropLock = true
 }
 
 // Registers a one-shot key (fires on keydown, never on auto-repeat).
@@ -98,8 +108,10 @@ export function install(showMenu, canvasEl) {
     orbiting = false
     // Nothing may hold the cursor outside the gym or under a window: a lock can land late, and
     // Bloxity takes it again by itself when its menu closes.
-    if (!enabled || inputState.frozen) document.exitPointerLock?.()
+    if (!enabled || inputState.frozen || dropLock) document.exitPointerLock?.()
+    dropLock = false
   })
+  document.addEventListener('pointerlockerror', () => (dropLock = false))
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) return
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
@@ -121,7 +133,14 @@ export function install(showMenu, canvasEl) {
   window.addEventListener('pointerdown', (e) => {
     if (!enabled || inputState.frozen) return
     const onWorld = e.target === canvas
-    if (e.button === 2 && !isLocked()) orbiting = true
+    if (e.button === 2 && !isLocked()) {
+      orbiting = true
+      // Locked while held: let go outside the game's frame, the page around it would open its menu.
+      if (onWorld && e.pointerType === 'mouse') {
+        requestLock()
+        rightLock = true
+      }
+    }
     if (e.button === 0 && onWorld && e.pointerType === 'mouse') {
       // A click on the world takes the cursor (Esc gives it back; never on touch: there is no
       // cursor). Until the lock lands (or where it is refused) the drag turns the camera instead.
@@ -131,6 +150,7 @@ export function install(showMenu, canvasEl) {
   })
   window.addEventListener('pointerup', (e) => {
     if (e.button === 0 || e.button === 2) orbiting = false
+    endRightLock()
   })
   window.addEventListener('pointermove', (e) => {
     if (!orbiting && !isLocked()) return
@@ -147,8 +167,8 @@ export function install(showMenu, canvasEl) {
     },
     { passive: false },
   )
-  window.addEventListener('contextmenu', (e) => e.preventDefault())
   window.addEventListener('blur', () => {
+    endRightLock()
     held.clear()
     orbiting = false
     inputState.jump = false

@@ -65,7 +65,6 @@ export function installFightControls(canvas) {
     if (e.button === 0) strike(JAB, 'mouse0')
     else if (e.button === 2) strike(CROSS, 'mouse2')
   })
-  window.addEventListener('contextmenu', (e) => e.preventDefault())
   window.addEventListener('selectstart', (e) => !isField(e.target) && e.preventDefault())
   window.addEventListener('dblclick', (e) => !isField(e.target) && e.preventDefault())
 }
