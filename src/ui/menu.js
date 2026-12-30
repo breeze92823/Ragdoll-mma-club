@@ -6,6 +6,7 @@ import { STYLES } from '../shared/bot.js'
 import { store } from '../store.js'
 import { play } from '../audio.js'
 import { button, countUp, el, esc, money } from './dom.js'
+import { CONTROLS, cap, says } from './keys.js'
 
 // The lobby interface: Cash and level, the big FIGHT button, and the panels behind the side
 // buttons. Panels never go near Bloxity's corner and always have a reachable close button.
@@ -15,6 +16,7 @@ const ICON = {
   train: '<path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/>',
   crates: '<path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/>',
   pass: '<path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4zM13 6v12"/>',
+  learn: '<path d="M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14"/>',
   daily: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/>',
 }
 const glove = (i) => `<svg viewBox="0 0 48 48"><rect x="11" y="6" width="27" height="25" rx="10" fill="${i.gloves}"/><rect x="5" y="14" width="13" height="15" rx="6" fill="${i.gloves}" stroke="#0004"/><rect x="13" y="30" width="23" height="6" fill="#0005"/><rect x="13" y="35" width="23" height="8" rx="2" fill="#f2f0ea"/></svg>`
@@ -28,14 +30,14 @@ const rewardText = (r) => [r.cash && money(r.cash), r.crates && `${r.crates} cra
 const WHY = { cash: 'Not enough Cash. Win a fight!', owned: 'You already own this.', locked: 'Not unlocked yet.', max: 'Fully trained.', none: 'None left.', loading: 'Still loading your progress.', save: 'Could not save. Nothing was spent.', offline: 'Connection lost. Nothing was spent.' }
 
 export class Menu {
-  // on: { fight(), career(step) }
+  // on: { fight(), career(step), tutorial() }
   constructor(root, on) {
     this.on = on
     this.el = el('div', 'menu hidden')
     this.top = el('div', 'wallet', '<div class="cash"><b>$0</b></div><div class="lvl"><span>LV <b>1</b></span><i><u></u></i></div>')
     this.rail = el('div', 'rail')
     this.dots = {}
-    for (const [id, name] of [['career', 'Career'], ['shop', 'Shop'], ['train', 'Train'], ['crates', 'Crates'], ['pass', 'Pass'], ['daily', 'Daily']]) {
+    for (const [id, name] of [['career', 'Career'], ['shop', 'Shop'], ['train', 'Train'], ['crates', 'Crates'], ['pass', 'Pass'], ['daily', 'Daily'], ['learn', 'Learn']]) {
       const b = button(`<svg viewBox="0 0 24 24">${ICON[id]}</svg><em>${name}</em>`, 'side', () => this.open(id))
       b.setAttribute('aria-label', name)
       this.dots[id] = el('i', 'dot hidden')
@@ -94,8 +96,10 @@ export class Menu {
   get isOpen() {
     return !this.panel.classList.contains('hidden')
   }
-  open(id) {
+  // fresh: the player has just finished the tutorial.
+  open(id, fresh = false) {
     this.id = id
+    this.fresh = fresh
     this.panel.classList.remove('hidden')
     this.panel.scrollTop = 0
     this.draw()
@@ -248,6 +252,17 @@ export class Menu {
     })
     this.frame('Fight Pass', [list], `<p class="lead">Free for everyone. Fight to fill it.</p><div class="passbar"><span>Tier ${tier} / ${PASS.length}</span><i class="bar"><u style="width:${tier >= PASS.length ? 100 : (into / PASS_STEP) * 100}%"></u></i></div>`)
     list.querySelector('.ready')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }
+
+  // Every control on one page, and the way back into the tutorial.
+  draw_learn(p) {
+    const list = el('div', 'keys', Object.keys(CONTROLS).map((id) => `<div class="keyrow"><span class="cap">${cap(id)}</span><div><b>${CONTROLS[id].name}</b><small>${says(id)}</small></div></div>`).join(''))
+    const tips = el('ul', 'tips', '<li><b>Best combo:</b> jab › cross › head kick.</li><li><b>Block late:</b> press just before a hit lands and it is a perfect block.</li><li><b>Gold bar:</b> stamina. When it is low you hit softer and slower.</li><li><b>Small figure:</b> health. Green is fine, red is nearly done.</li>')
+    const row = el('div', 'btns')
+    const fight = button('First fight', 'gold big', () => this.on.career(Math.min(p.step, LADDER.length - 1)))
+    const again = button(this.fresh ? 'Again' : 'Play the tutorial', this.fresh ? 'big' : 'gold big', () => this.on.tutorial())
+    row.append(...(this.fresh ? [fight, again] : [again]))
+    this.frame(this.fresh ? 'You’re ready!' : 'How to fight', this.fresh ? [row, list, tips] : [list, tips, row])
   }
 
   draw_daily(p) {

@@ -28,6 +28,7 @@ export class FightCamera {
     this.floorY = 0
     this.ends = [{ x: 0, z: 0 }, { x: 0, z: 0 }]
     this.safe = { top: 0, bottom: 0 } // fractions of the screen taken by the HUD
+    this.whole = false // step back until both bodies fit between those areas (tutorial)
   }
 
   // Called for impacts: a push along the strike, some shake and a short zoom in.
@@ -101,7 +102,8 @@ export class FightCamera {
       // Fit both fighters plus a margin into the width that is left.
       const half = Math.tan((fov * Math.PI) / 360) * cam.aspect
       const need = (Math.max(gap, 1.2) / 2 + (portrait ? 0.62 : 1.15)) / half
-      const wantDist = clamp(need, portrait ? 4.2 : 4.9, 9)
+      const tall = this.whole ? 2.5 / (2 * Math.tan((fov * Math.PI) / 360) * Math.max(0.3, 1 - this.safe.top - this.safe.bottom)) : 0
+      const wantDist = clamp(Math.max(need, tall), portrait ? 4.2 : 4.9, 9)
       if (this.first) {
         this.angle = want
         this.mid.set(mx, 0, mz)

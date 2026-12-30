@@ -29,6 +29,7 @@ import { installTouch } from './touch.js'
 import { gearFor } from './people.js'
 import { installOnline } from './online.js'
 import { installPlatform } from './platform.js'
+import { installTutorial } from './tutorial.js'
 import './ui/ui.css'
 
 // Moves the player between the three places: title, gym lobby and arena.
@@ -39,7 +40,7 @@ export function createGame(stage) {
   installLayout()
   installTouch()
   const lobby = new Lobby(stage, stage.renderer)
-  const menu = new Menu(ui, { fight: () => game.fightNext(), career: (step) => game.career(step), action: () => lobby.act(), gear: () => {} })
+  const menu = new Menu(ui, { fight: () => game.fightNext(), career: (step) => game.career(step), tutorial: () => game.tutorial(), action: () => lobby.act(), gear: () => {} })
   const hud = new Hud(ui)
   const touchUi = createFightTouch(ui)
   const cards = new Cards(ui)
@@ -55,7 +56,7 @@ export function createGame(stage) {
   lobby.onAction = (a) => menu.setAction(a)
 
   // Keep both fighters inside what the HUD, Bloxity's bars and the thumbs leave free.
-  onLayout(() => {
+  const frameFight = () => {
     const touching = document.body.classList.contains('touch-ui')
     if (layout.portrait) {
       cam.safe.top = (layout.topAll + 112) / layout.h
@@ -64,7 +65,8 @@ export function createGame(stage) {
       cam.safe.top = 0.02
       cam.safe.bottom = layout.compact ? 0.2 : 0.1
     }
-  })
+  }
+  onLayout(frameFight)
   // While down, a tap anywhere counts.
   window.addEventListener('pointerdown', () => hud.downShown && strike(JAB), { capture: true })
 
@@ -96,7 +98,7 @@ export function createGame(stage) {
 
   let first = true
   const game = {
-    lobby, menu, hud, arena, cam, effects, fighters, referee, show, cards, foeOf, me, fxOf, dressFighters,
+    lobby, menu, hud, arena, cam, effects, fighters, referee, show, cards, foeOf, me, fxOf, dressFighters, frameFight,
     get mode() {
       return mode
     },
@@ -138,7 +140,8 @@ export function createGame(stage) {
       cards.title(() => {
         audio.unlock()
         audio.play('roar', { gain: 0.5 })
-        this.toLobby()
+        if (this.wantsTutorial()) this.tutorial(true)
+        else this.toLobby()
       })
     },
     toLobby() {
@@ -248,5 +251,6 @@ export function createGame(stage) {
   }
   installOnline(game, ui)
   installPlatform(game, ui)
+  installTutorial(game, ui)
   return game
 }
