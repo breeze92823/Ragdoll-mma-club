@@ -3,14 +3,10 @@
 // they are using). Everything feeds inputState via input.js:
 //   left zone   - floating joystick (appears under the thumb) -> move, analog
 //   right zone  - one-finger drag -> look, two-finger pinch -> zoom
-//   buttons     - jump, sprint (toggle), camera mode, plus respawn
+//   button      - jump
 import './touch.css'
 import { COARSE_POINTER, TOUCH } from './config.js'
 import { inputState, requestLock, setTouchMove, setTouchSprint } from './input.js'
-
-const ICONS = {
-  respawn: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg>',
-}
 
 function el(tag, className, html = '') {
   const e = document.createElement(tag)
@@ -65,6 +61,7 @@ function installJoystick(zone) {
     base.style.left = base.style.top = '' // back to its resting spot
     knob.style.transform = ''
     setTouchMove(0, 0)
+    setTouchSprint(false)
   }
 
   zone.addEventListener('pointerdown', (e) => {
@@ -95,6 +92,7 @@ function installJoystick(zone) {
     const live = mag < TOUCH.deadZone ? 0 : (mag - TOUCH.deadZone) / (1 - TOUCH.deadZone)
     const k = len > 0 ? live / Math.min(len, radius) : 0
     setTouchMove(dx * k, -dy * k)
+    setTouchSprint(mag > 0.92)
   })
   zone.addEventListener('pointerup', (e) => e.pointerId === id && release())
   zone.addEventListener('pointercancel', (e) => e.pointerId === id && release())
@@ -141,7 +139,6 @@ function installLook(zone) {
   zone.addEventListener('pointercancel', lift)
 }
 
-// actions: { mode, respawn } callbacks (the menu is Boxity's toolbar).
 // Which controls are on screen follows whatever the player last used, in every mode.
 export function watchTouch() {
   setVisible(COARSE_POINTER)
@@ -155,33 +152,19 @@ export function watchTouch() {
   )
 }
 
-export function installTouch(actions) {
+// Lobby controls: joystick, look, jump. Actions (punch, challenge) are buttons of the menu.
+export function installTouch() {
   const root = el('div', 'touch-root')
   const left = el('div', 'touch-zone touch-left')
   const right = el('div', 'touch-zone touch-right')
   installJoystick(left)
   installLook(right)
-
-  const top = el('div', 'touch-top')
-  top.append(
-    button('small', ICONS.respawn, actions.respawn),
-  )
-
-  let sprinting = false
   const cluster = el('div', 'touch-cluster')
   cluster.append(
-    button('mode', 'CAM', actions.mode),
-    button('sprint', 'RUN', (b) => {
-      sprinting = !sprinting
-      b.classList.toggle('on', sprinting)
-      setTouchSprint(sprinting)
-    }),
     button('jump', 'JUMP', () => {
       inputState.jump = true
     }),
   )
-
-  root.append(left, right, top, cluster)
+  root.append(left, right, cluster)
   document.body.appendChild(root)
-
 }

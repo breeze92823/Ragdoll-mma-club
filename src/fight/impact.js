@@ -120,6 +120,38 @@ export class Effects {
       this.emit(x, this.floorY + 0.06, z, Math.cos(a) * s, 0.3 + Math.random() * 0.8, Math.sin(a) * s, 0.75, 0.72, 0.68, 0.3, 0.16 + Math.random() * 0.2, 0.7 + Math.random() * 0.4, -0.6)
     }
   }
+  // Bought effects: one big burst, or a trickle along a walkout lane.
+  burst(kind, p, color, amount = 1) {
+    const n = (k) => Math.round(k * amount * this.quality)
+    if (kind === 'confetti' || kind === 'cash') {
+      const colors = kind === 'cash' ? ['#5fdc7a', '#3fae58', '#c9f7d2'] : [color, '#ff4a6a', '#4aa8ff', '#6bff8f', '#ffffff']
+      for (let i = 0; i < n(90); i++) {
+        const c = tmpColor.set(colors[i % colors.length])
+        this.emit(p.x + (Math.random() - 0.5) * 3, p.y + Math.random() * 0.8, p.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3.4, Math.random() * 2.2, (Math.random() - 0.5) * 3.4, c.r, c.g, c.b, 1, kind === 'cash' ? 0.09 : 0.06, 2 + Math.random(), -2.4)
+      }
+    } else if (kind === 'fire') {
+      for (let i = 0; i < n(110); i++) {
+        const a = Math.random() * 6.283
+        this.emit(p.x + Math.cos(a) * 0.3, 0.1 + Math.random() * 0.4, p.z + Math.sin(a) * 0.3, Math.cos(a) * 2.4, 2 + Math.random() * 5, Math.sin(a) * 2.4, 2.2, 0.7 + Math.random() * 0.7, 0.1, 0.9, 0.12 + Math.random() * 0.14, 0.5 + Math.random() * 0.6, 1)
+      }
+    } else if (kind === 'shock') {
+      for (const [size, len] of [[2, 0.4], [3.6, 0.6], [5.4, 0.85]]) this.ring(p, size, color, len)
+      this.sparks(p, color, 60, 8, 0.06, 0.8)
+    } else if (kind === 'stars') this.sparks(p, color, 90, 4.4, 0.09, 1.5, -2)
+    else this.sparks(p, color, 40, 6, 0.06, 0.8)
+  }
+  lane(kind, x, dt, color) {
+    this.laneT = (this.laneT ?? 0) + dt * 60 * this.quality
+    while (this.laneT > 1) {
+      this.laneT -= 1
+      const c = tmpColor.set(color)
+      const z = Math.random() < 0.5 ? -1.7 : 1.7
+      const at = x + (Math.random() - 0.5) * 5
+      if (kind === 'smoke') this.emit(at, this.floorY + 0.1, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 0.6, 0.25, 0, c.r, c.g, c.b, 0.16, 0.7, 1.6, 0.05)
+      else if (kind === 'confetti') this.emit(at, this.floorY + 3.4, (Math.random() - 0.5) * 3, 0, 0, 0, Math.random(), Math.random(), 1, 1, 0.06, 2, -1.6)
+      else this.emit(at, this.floorY + 0.05, z, (Math.random() - 0.5) * 0.6, 2.6 + Math.random() * 2, -Math.sign(z) * 0.4, c.r * 1.8, c.g * 1.8, c.b * 1.8, 1, kind === 'fire' ? 0.16 : 0.05, 0.7, kind === 'fire' ? 0.5 : -5)
+    }
+  }
   flash(p, size, color = '#ffffff', len = 0.12) {
     const f = this.flashes.reduce((a, b) => (b.t / b.len > a.t / a.len ? b : a))
     f.t = 0

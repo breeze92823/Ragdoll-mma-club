@@ -213,7 +213,7 @@ export class Fighter {
     this.override = null
     this.smooth.copyFrom(P.KNEEL)
   }
-  reset() {
+  reset(heal = true) {
     this.override?.dispose?.()
     this.override = null
     this.wake = null
@@ -224,7 +224,7 @@ export class Fighter {
     for (const s of Object.values(this.springs)) s.x = s.v = 0
     const rig = this.root?.nodes.Rig1
     rig?.position.set(0, 0, 0)
-    this.healBruises()
+    if (heal) this.healBruises()
   }
 
   place(x, z, fx, fz) {

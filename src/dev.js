@@ -61,6 +61,27 @@ export function installDev(hooks) {
       }
       document.body.append(c)
     },
+    // Like `sheet`, for scenes that wait on promises: steps in small slices with pauses between.
+    async film({ frames = 24, every = 1, cols = 6, until } = {}) {
+      api.stop()
+      document.querySelector('#sheet')?.remove()
+      const src = renderer.domElement
+      const w = Math.floor(innerWidth / cols)
+      const h = Math.floor((w * innerHeight) / innerWidth)
+      const c = Object.assign(document.createElement('canvas'), { id: 'sheet', width: w * cols, height: h * Math.ceil(frames / cols) })
+      c.style.cssText = 'position:fixed;left:0;top:0;z-index:999'
+      const g = c.getContext('2d')
+      for (let i = 0; i < frames; i++) {
+        for (let t = 0; t < every; t += 1 / 30) {
+          game.update(1 / 30)
+          if (Math.round(t * 30) % 8 === 0) await new Promise((r) => setTimeout(r, 1))
+        }
+        postfx.render()
+        g.drawImage(src, (i % cols) * w, Math.floor(i / cols) * h, w, h)
+        if (until?.()) break
+      }
+      document.body.append(c)
+    },
     // One row per strike: just before, at and after contact.
     strikes(list = [1, 2, 3, 4, 5], gap = 1.5) {
       api.stop()

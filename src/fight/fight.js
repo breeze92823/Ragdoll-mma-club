@@ -23,9 +23,10 @@ const vibrate = (ms) => {
 
 export class Fight {
   // hooks: { onEvent(e), crowd(level), onOver(result) }
-  constructor({ session, fighters, effects, camera, hud, referee = null, hooks = {}, spectator = false }) {
-    Object.assign(this, { session, fighters, effects, cam: camera, hud, referee, hooks, spectator })
-    this.slow = 1
+  constructor({ session, fighters, effects, camera, hud, referee = null, hooks = {}, spectator = false, recorder = null, replay = false }) {
+    Object.assign(this, { session, fighters, effects, cam: camera, hud, referee, hooks, spectator, recorder, replay })
+    this.base = replay ? 0.5 : 1 // replays run in slow motion throughout
+    this.slow = this.base
     this.slowT = 0
     this.heart = 0
     this.over = false
@@ -43,17 +44,19 @@ export class Fight {
     // Slow motion exists only for the picture, and only once the fight is decided.
     if (this.slowT > 0) {
       this.slowT -= realDt
-      if (this.slowT <= 0) this.slow = 1
+      if (this.slowT <= 0) this.slow = this.base
     }
     const dt = realDt * this.slow
     const s = this.session
     const read = this.spectator ? null : () => readInput(this.cam.angle)
-    for (const e of s.update(realDt, read)) this.on(e)
+    const events = s.update(this.replay ? dt : realDt, read)
+    for (const e of events) this.on(e)
     nextRagdollFrame()
     const [a, b] = this.fighters
     if (!(this.overT > 0.35)) {
       a.setView(s.view(s.state, 0))
       b.setView(s.view(s.state, 1))
+      this.recorder?.capture(realDt, [a.view, b.view], events)
     }
     a.update(dt, b)
     b.update(dt, a)
@@ -205,7 +208,7 @@ export class Fight {
         if (e.method === 'KO' && this.koT < 0) this.koT = 0
         break
     }
-    this.hooks.onEvent?.(e)
+    if (!this.replay) this.hooks.onEvent?.(e)
   }
 
   hit(e, att, def) {
@@ -222,7 +225,7 @@ export class Fight {
     // Freeze both fighters for 40 to 120 ms; the rules keep running underneath.
     att.freeze = def.freeze = Math.min(0.12, 0.04 + 0.07 * power)
     def.react(e, false)
-    def.bruise(e.zone, this.session.state.f[def.corner].hp[e.zone])
+    if (!this.replay) def.bruise(e.zone, this.session.state.f[def.corner].hp[e.zone])
 
     const pan = this.panOf(def.corner)
     if (e.m >= HEAD_KICK) audio.play('kick', { gain: 0.6 + power * 0.4, pan })
@@ -269,6 +272,15 @@ export class Fight {
     att.freeze = def.freeze = 0.42
     this.koT = 0
     audio.play('knockout')
+    if (this.replay) {
+      att.freeze = def.freeze = 0.12
+      this.slow = 0.25
+      this.slowT = 1.4
+      this.effects.flash(p, 1.6, '#ffffff', 0.12)
+      this.effects.sweat(p, e.nx, e.nz, 1.5)
+      def.fall(e, 1)
+      return
+    }
     audio.music(null, 0.5)
     audio.muffle(true)
     this.heart = 2.6

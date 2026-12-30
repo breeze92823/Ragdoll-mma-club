@@ -1,0 +1,303 @@
+import { CLASSES, LADDER, ladderAt } from '../shared/ladder.js'
+import {
+  CRATE_PRICE, DAILY, ITEMS, PASS, PASS_STEP, RARITIES, SLOTS, SPIN, UPGRADES, UPGRADE_MAX, challengesOf, item, levelOf, passTier, upgradeCost,
+} from '../shared/economy.js'
+import { STYLES } from '../shared/bot.js'
+import { store } from '../store.js'
+import { play } from '../audio.js'
+import { button, countUp, el, esc, money } from './dom.js'
+
+// The lobby interface: Cash and level, the big FIGHT button, and the panels behind the side
+// buttons. Panels never go near Bloxity's corner and always have a reachable close button.
+const ICON = {
+  career: '<path d="M6 3h12v5a6 6 0 0 1-12 0zM3 4h3v4M21 4h-3v4M12 14v4M8 21h8"/>',
+  shop: '<path d="M4 9h16l-1 11H5zM8 9V7a4 4 0 0 1 8 0v2"/>',
+  train: '<path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/>',
+  crates: '<path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/>',
+  pass: '<path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4zM13 6v12"/>',
+  daily: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/>',
+}
+const glove = (i) => `<svg viewBox="0 0 48 48"><rect x="11" y="6" width="27" height="25" rx="10" fill="${i.gloves}"/><rect x="5" y="14" width="13" height="15" rx="6" fill="${i.gloves}" stroke="#0004"/><rect x="13" y="30" width="23" height="6" fill="#0005"/><rect x="13" y="35" width="23" height="8" rx="2" fill="#f2f0ea"/></svg>`
+const shorts = (i) => `<svg viewBox="0 0 48 48"><path d="M8 10h32l3 28H27l-3-14-3 14H5z" fill="${i.shorts}"/><path d="M8 10h32v6H8z" fill="${i.trim}"/><path d="M8 16l-3 22h4l3-22zM40 16l3 22h-4l-3-22z" fill="${i.trim}"/></svg>`
+const wraps = (i) => `<svg viewBox="0 0 48 48"><path d="M16 5h16v38H16z" fill="#c99a74"/><path d="M14 14h20v5H14zM14 21h20v5H14zM14 28h20v5H14zM14 35h20v5H14z" fill="${i.wraps}"/></svg>`
+const fx = (i) => `<svg viewBox="0 0 48 48"><path d="M24 3l5 13 14-3-9 11 9 11-14-3-5 13-5-13-14 3 9-11-9-11 14 3z" fill="${i.color ?? '#8b93a5'}"/></svg>`
+const pose = () => '<svg viewBox="0 0 48 48"><g fill="#ffcf4a"><rect x="18" y="9" width="12" height="11"/><rect x="15" y="21" width="18" height="15"/><rect x="7" y="3" width="6" height="21"/><rect x="35" y="3" width="6" height="21"/><rect x="16" y="37" width="7" height="9"/><rect x="25" y="37" width="7" height="9"/></g></svg>'
+const PIC = { gloves: glove, shorts, wraps, walkout: fx, ko: fx, pose }
+const pic = (i) => PIC[i.slot](i)
+const rewardText = (r) => [r.cash && money(r.cash), r.crates && `${r.crates} crate${r.crates > 1 ? 's' : ''}`, r.item && item(r.item).name].filter(Boolean).join(' + ')
+const WHY = { cash: 'Not enough Cash. Win a fight!', owned: 'You already own this.', locked: 'Not unlocked yet.', max: 'Fully trained.', none: 'None left.', loading: 'Still loading your progress.', save: 'Could not save. Nothing was spent.', offline: 'Connection lost. Nothing was spent.' }
+
+export class Menu {
+  // on: { fight(), career(step) }
+  constructor(root, on) {
+    this.on = on
+    this.el = el('div', 'menu hidden')
+    this.top = el('div', 'wallet', '<div class="cash"><b>$0</b></div><div class="lvl"><span>LV <b>1</b></span><i><u></u></i></div>')
+    this.rail = el('div', 'rail')
+    this.dots = {}
+    for (const [id, name] of [['career', 'Career'], ['shop', 'Shop'], ['train', 'Train'], ['crates', 'Crates'], ['pass', 'Pass'], ['daily', 'Daily']]) {
+      const b = button(`<svg viewBox="0 0 24 24">${ICON[id]}</svg><em>${name}</em>`, 'side', () => this.open(id))
+      b.setAttribute('aria-label', name)
+      this.dots[id] = el('i', 'dot hidden')
+      b.append(this.dots[id])
+      this.rail.append(b)
+    }
+    this.go = el('div', 'go')
+    this.fightBtn = button('Fight', 'gold big fight', () => this.on.fight())
+    this.sub = el('div', 'go-sub')
+    this.go.append(this.sub, this.fightBtn)
+    this.saveNote = el('div', 'save-note')
+    this.action = button('', 'action hidden', () => this.on.action?.())
+    this.panel = el('div', 'panel hidden')
+    this.toastEl = el('div', 'toast')
+    this.el.append(this.top, this.rail, this.go, this.action, this.saveNote)
+    root.append(this.el, this.panel, this.toastEl)
+    this.shopSlot = 'gloves'
+    store.subscribe((p) => this.refresh(p))
+    window.addEventListener('keydown', (e) => e.code === 'Backspace' && this.isOpen && !(e.target instanceof HTMLInputElement) && this.close())
+  }
+  show(on) {
+    this.el.classList.toggle('hidden', !on)
+    if (!on) this.close()
+  }
+  setAction(a) {
+    this.action.classList.toggle('hidden', !a)
+    if (a) this.action.firstChild.innerHTML = `<kbd>E</kbd>${esc(a.label)}`
+  }
+  toast(text) {
+    this.toastEl.textContent = text
+    this.toastEl.classList.remove('go')
+    void this.toastEl.offsetWidth
+    this.toastEl.classList.add('go')
+  }
+  refresh(p) {
+    const cash = this.top.querySelector('.cash b')
+    if (this.cash !== p.cash) {
+      if (this.cash === undefined || this.el.classList.contains('hidden')) cash.textContent = money(p.cash)
+      else countUp(cash, p.cash, { from: this.cash, format: money, time: 500, sound: null })
+      this.cash = p.cash
+    }
+    const l = levelOf(p.xp)
+    this.top.querySelector('.lvl b').textContent = l.level
+    this.top.querySelector('.lvl u').style.width = `${(l.into / l.need) * 100}%`
+    const dot = (id, on) => this.dots[id].classList.toggle('hidden', !on)
+    dot('crates', p.crates > 0)
+    dot('pass', passTier(p) > p.passClaimed.length)
+    dot('daily', p.dailyClaimed.length < p.dailyDay || p.spins > 0 || challengesOf(p.challengeDay).some((c) => (p.challenge[c.id] ?? 0) >= c.goal && !p.challengeClaimed.includes(c.id)))
+    dot('train', Object.keys(UPGRADES).some((u) => p.up[u] < UPGRADE_MAX && p.cash >= upgradeCost(p.up[u])))
+    const next = p.step < LADDER.length ? ladderAt(p.step) : null
+    this.sub.innerHTML = next ? `Next: <b>${esc(next.name)}</b> ${next.champion ? '· TITLE FIGHT' : `· ${esc(CLASSES[next.classIndex].name)}`}` : 'Undisputed champion'
+    this.saveNote.textContent = store.saved ? '' : store.remote ? 'Playing as a guest: sign in to keep your progress.' : 'Offline: progress will not be saved.'
+    if (this.isOpen && !this.busy) this.draw()
+  }
+
+  get isOpen() {
+    return !this.panel.classList.contains('hidden')
+  }
+  open(id) {
+    this.id = id
+    this.panel.classList.remove('hidden')
+    this.panel.scrollTop = 0
+    this.draw()
+    this.on.panel?.(id)
+  }
+  close() {
+    if (!this.isOpen) return
+    this.panel.classList.add('hidden')
+    this.busy = false
+    this.on.panel?.(null)
+  }
+  frame(title, body, extra = '') {
+    this.panel.innerHTML = `<header><h2>${title}</h2><span class="p-cash">${money(store.profile.cash)}</span></header>${extra}`
+    const x = button('✕', 'close', () => this.close())
+    x.setAttribute('aria-label', 'Close')
+    this.panel.querySelector('header').append(x)
+    const b = el('div', 'body')
+    b.append(...body)
+    this.panel.append(b)
+    return b
+  }
+  async do(type, args, after) {
+    if (this.waiting) return
+    this.waiting = true
+    let r
+    try {
+      r = await store.act(type, args)
+    } catch {
+      r = { ok: false, reason: 'offline' }
+    }
+    this.waiting = false
+    if (!r.ok) {
+      play('denied')
+      this.toast(WHY[r.reason] ?? 'That did not work.')
+    } else if (after) after(r)
+    return r
+  }
+  draw() {
+    this[`draw_${this.id}`]?.(store.profile)
+  }
+
+  draw_career(p) {
+    const body = CLASSES.map((c, ci) => {
+      const s = el('section', 'cls', `<h3 style="--k:${c.belt}">${esc(c.name)} ${p.step >= (ci + 1) * 5 ? '<em>CHAMPION</em>' : ''}</h3>`)
+      c.fighters.forEach((f, i) => {
+        const step = ci * 5 + i
+        const state = step < p.step ? 'beaten' : step === p.step ? 'next' : 'locked'
+        const row = el('div', `foe ${state}`, `<div><b>${esc(f.name)}</b><small>“${esc(f.nick)}” · ${esc(STYLES[f.style].name)} · ${f.record}${i === 4 ? ' · BELT HOLDER' : ''}</small></div>`)
+        if (state !== 'locked') row.append(button(state === 'next' ? (i === 4 ? 'Title fight' : 'Fight') : 'Again', state === 'next' ? 'gold' : '', () => this.on.career(step)))
+        else row.append(el('span', 'lock', 'LOCKED'))
+        s.append(row)
+      })
+      return s
+    })
+    this.frame('Career', body, `<p class="lead">Beat all ${LADDER.length}. Every fighter plays by the same rules as you.</p>`)
+    this.panel.querySelector('.foe.next')?.scrollIntoView({ block: 'center' })
+  }
+
+  draw_shop(p) {
+    const tabs = el('div', 'tabs')
+    for (const [id, name] of Object.entries(SLOTS)) tabs.append(button(name, id === this.shopSlot ? 'gold' : '', () => ((this.shopSlot = id), this.draw())))
+    const grid = el('div', 'grid')
+    for (const i of ITEMS.filter((x) => x.slot === this.shopSlot)) {
+      const owned = p.owned.includes(i.id)
+      const on = p.gear[i.slot] === i.id
+      const c = el('div', `card ${on ? 'on' : ''}`, `<div class="pic" style="--k:${RARITIES[i.rarity].color}">${pic(i)}</div><b>${esc(i.name)}</b><small style="color:${RARITIES[i.rarity].color}">${RARITIES[i.rarity].name}</small>`)
+      if (on) c.append(el('span', 'tag', 'WORN'))
+      else if (owned) c.append(button('Wear', '', () => this.do('equip', { id: i.id }, () => this.on.gear?.())))
+      else if (i.video) c.append(el('span', 'tag dim', 'VIDEO REWARD'))
+      else {
+        const b = button(money(i.price), 'gold', () => this.do('buy', { id: i.id }, () => (play('coin'), this.toast(`${i.name} is yours`), this.on.gear?.())))
+        b.classList.toggle('poor', p.cash < i.price)
+        c.append(b)
+      }
+      grid.append(c)
+    }
+    const extra = this.shopSlot === 'gloves' || this.shopSlot === 'shorts' ? this.on.videoCards?.() : null
+    this.frame('Shop', [tabs, grid, ...(extra ? [extra] : [])])
+  }
+
+  draw_train(p) {
+    const list = Object.entries(UPGRADES).map(([id, u]) => {
+      const lv = p.up[id]
+      const row = el('div', 'up', `<div><b>${u.name}</b><small>${u.text}</small><span class="pips">${Array.from({ length: UPGRADE_MAX }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</span></div>`)
+      if (lv >= UPGRADE_MAX) row.append(el('span', 'tag', 'MAX'))
+      else {
+        const b = button(money(upgradeCost(lv)), 'gold', () => this.do('upgrade', { id }, () => play('levelUp', { gain: 0.4, rate: 1.4 })))
+        b.classList.toggle('poor', p.cash < upgradeCost(lv))
+        row.append(b)
+      }
+      return row
+    })
+    this.frame('Train', list, '<p class="lead">Each level is worth 3% in career fights. Online the effect is capped at 10%, so skill decides.</p>')
+  }
+
+  draw_crates(p) {
+    const stage = el('div', 'crate-stage', `<div class="crate"><svg viewBox="0 0 64 64"><path d="M6 20l26-12 26 12v26L32 58 6 46z" fill="#8a1a1a"/><path d="M6 20l26 12 26-12M32 32v26" stroke="#ffcf4a" stroke-width="3" fill="none"/><path d="M6 20l26-12 26 12-26 12z" fill="#c22a2a" stroke="#ffcf4a" stroke-width="2"/></svg></div><div class="crate-out"></div>`)
+    const row = el('div', 'btns')
+    const open = button(`Open (${p.crates})`, 'gold big', () => this.openCrate(stage))
+    open.disabled = p.crates < 1
+    const buy = button(`Buy ${money(CRATE_PRICE)}`, 'big', () => this.do('buyCrate', {}, () => play('coin')))
+    buy.classList.toggle('poor', p.cash < CRATE_PRICE)
+    row.append(open, buy)
+    const odds = el('div', 'odds', Object.values(RARITIES).map((r) => `<span style="--k:${r.color}">${r.name}<b>${r.odds}%</b></span>`).join(''))
+    this.frame('Fight Crates', [stage, row, odds, el('p', 'lead', 'One item in every crate. Already own it? You get Cash back.')])
+  }
+  async openCrate(stage) {
+    if (this.busy) return
+    this.busy = true
+    const crate = stage.querySelector('.crate')
+    const out = stage.querySelector('.crate-out')
+    out.innerHTML = ''
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+    let r = null
+    const ask = this.do('openCrate', {}, (x) => (r = x))
+    for (let i = 0; i < 4; i++) {
+      crate.classList.remove('shake')
+      void crate.offsetWidth
+      crate.classList.add('shake')
+      play('crateShake', { rate: 0.9 + i * 0.14 })
+      await wait(330 - i * 45)
+    }
+    await ask
+    if (r) {
+      const i = item(r.id)
+      play('crateOpen')
+      if (r.rarity === 'epic' || r.rarity === 'legendary') play('levelUp')
+      crate.classList.add('burst')
+      out.innerHTML = `<div class="reveal" style="--k:${RARITIES[r.rarity].color}">${pic(i)}<b>${esc(i.name)}</b><small>${RARITIES[r.rarity].name} · ${SLOTS[i.slot]}</small>${r.refund ? `<em>Duplicate: +${money(r.refund)}</em>` : '<em>NEW!</em>'}</div>`
+      await wait(1500)
+    }
+    this.busy = false
+    if (!this.isOpen || this.id !== 'crates') return
+    const html = out.innerHTML
+    this.draw()
+    this.panel.querySelector('.crate-out').innerHTML = html
+    this.panel.querySelector('.crate').classList.toggle('burst', !!r)
+  }
+
+  draw_pass(p) {
+    const tier = passTier(p)
+    const into = p.passXp - tier * PASS_STEP
+    const list = el('div', 'tiers')
+    PASS.forEach((r, i) => {
+      const got = p.passClaimed.includes(i)
+      const c = el('div', `tier ${got ? 'got' : i < tier ? 'ready' : ''}`, `<small>${i + 1}</small>${r.item ? pic(item(r.item)) : `<strong>${r.cash ? '$' : '📦'}</strong>`}<b>${esc(rewardText(r))}</b>`)
+      if (i < tier && !got) c.append(button('Claim', 'gold', () => this.do('claimPass', { tier: i }, () => (play('levelUp', { gain: 0.5 }), this.on.gear?.()))))
+      else c.append(el('span', 'tag dim', got ? 'CLAIMED' : `${(i + 1) * PASS_STEP} XP`))
+      list.append(c)
+    })
+    this.frame('Fight Pass', [list], `<p class="lead">Free for everyone. Fight to fill it.</p><div class="passbar"><span>Tier ${tier} / ${PASS.length}</span><i class="bar"><u style="width:${tier >= PASS.length ? 100 : (into / PASS_STEP) * 100}%"></u></i></div>`)
+    list.querySelector('.ready')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }
+
+  draw_daily(p) {
+    const days = el('div', 'days')
+    DAILY.forEach((r, i) => {
+      const got = p.dailyClaimed.includes(i)
+      const open = i < p.dailyDay && !got
+      const d = el('div', `day ${got ? 'got' : open ? 'ready' : ''}`, `<small>DAY ${i + 1}</small><b>${rewardText(r)}</b>`)
+      if (open) d.append(button('Claim', 'gold', () => this.do('claimDaily', { day: i }, () => play('coin'))))
+      else if (got) d.append(el('span', 'tag dim', '✓'))
+      days.append(d)
+    })
+    const ch = el('div', 'chal', '<h3>Today’s challenges</h3>')
+    for (const c of challengesOf(p.challengeDay)) {
+      const n = Math.min(c.goal, p.challenge[c.id] ?? 0)
+      const got = p.challengeClaimed.includes(c.id)
+      const row = el('div', 'up', `<div><b>${esc(c.text)}</b><small>${n} / ${c.goal}</small><i class="bar"><u style="width:${(n / c.goal) * 100}%"></u></i></div>`)
+      if (got) row.append(el('span', 'tag dim', 'DONE'))
+      else if (n >= c.goal) row.append(button(`+${money(c.cash)}`, 'gold', () => this.do('claimChallenge', { id: c.id }, () => play('coin'))))
+      else row.append(el('span', 'tag', money(c.cash)))
+      ch.append(row)
+    }
+    const N = SPIN.wedges.length
+    const colors = ['#b5121a', '#1b1e28', '#143fb8', '#e8b33a', '#1b1e28', '#7a35b8']
+    const spin = el('div', 'spin', `<h3>Corner man’s wheel</h3><div class="wheel-box"><div class="wheel" style="background:conic-gradient(${SPIN.wedges.map((_, i) => `${colors[i]} ${(i / N) * 100}% ${((i + 1) / N) * 100}%`).join(',')})">${SPIN.wedges.map((w, i) => `<span style="transform:rotate(${((i + 0.5) / N) * 360}deg)"><b>${w.cash ? `$${w.cash}` : 'CRATE'}</b></span>`).join('')}</div><i class="pin"></i></div>`)
+    const total = SPIN.wedges.reduce((n, w) => n + w.weight, 0)
+    const b = button(p.spins > 0 ? `Spin (${p.spins})` : `Next in ${Math.max(1, Math.ceil((p.spinAt - Date.now()) / 60000))} min`, 'gold big', () => this.spin(spin))
+    b.disabled = p.spins < 1
+    spin.append(b, el('small', 'lead', SPIN.wedges.map((w) => `${w.cash ? money(w.cash) : 'Crate'} ${Math.round((w.weight / total) * 100)}%`).join(' · ')))
+    const extra = this.on.extraSpin?.()
+    if (extra) spin.append(extra)
+    this.frame('Daily', [days, el('div', 'two')])
+    this.panel.querySelector('.two').append(ch, spin)
+  }
+  async spin(box) {
+    if (this.busy) return
+    this.busy = true
+    let r = null
+    await this.do('spin', {}, (x) => (r = x))
+    if (r) {
+      const N = SPIN.wedges.length
+      const i = SPIN.wedges.findIndex((w) => w.id === r.id)
+      const wheel = box.querySelector('.wheel')
+      wheel.style.transform = `rotate(${360 * 5 - ((i + 0.5) / N) * 360}deg)`
+      for (let k = 0; k < 14; k++) setTimeout(() => play('tick'), 2600 * (1 - (1 - k / 14) ** 0.45))
+      await new Promise((ok) => setTimeout(ok, 2750))
+      play('coin')
+      this.toast(`You won ${rewardText(r.got)}`)
+    }
+    this.busy = false
+    if (this.isOpen && this.id === 'daily') this.draw()
+  }
+}

@@ -159,7 +159,7 @@ const LOOKS = {
   magnus: { skin: '#dfae8a', hair: '#0f0e10', cut: 'long', beard: 'full', scar: true, eyes: '#c22020', gloves: '#111116', shorts: '#111116', trim: '#ffcf4a', tattoo: '#571414', body: { height: 1.14, torsoScaleX: 1.22, shoulderWidth: 1.12 } },
   referee: { skin: '#caa07c', hair: '#4a4a4e', cut: 'flat', shirt: '#f1f1f1', stripes: '#141418', trousers: '#17181d', body: { height: 0.97 } },
   // Used for the player when there is no Bloxity avatar to wear.
-  rookie: { skin: '#e3b08a', hair: '#3a2618', cut: 'quiff', eyes: '#2f6fb0', body: {} },
+  rookie: { skin: '#e3b08a', hair: '#3a2618', cut: 'quiff', eyes: '#2f6fb0', shirt: '#2f3a52', trousers: '#23262f', body: {} },
 }
 export const lookOf = (id) => LOOKS[id] ?? LOOKS.rookie
 export const gearOf = (id) => {

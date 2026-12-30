@@ -5,6 +5,7 @@ import * as audio from './audio.js'
 import { install as installInput } from './input.js'
 import { watchTouch } from './touch.js'
 import { installFightControls } from './fight/controls.js'
+import { setCameraSensitivity } from './camera.js'
 import { createPostFx } from './postfx.js'
 import { setNeonBloom } from './propkit.js'
 import { initPhysics } from './physics.js'
@@ -27,7 +28,8 @@ const governor = createGovernor((q) => {
 })
 
 function applySetting(key, value) {
-  if (key === 'fullscreen') bloxity.requestFullscreen(value)
+  if (key === 'camera_sensitivity') setCameraSensitivity(value)
+  else if (key === 'fullscreen') bloxity.requestFullscreen(value)
   else if (key === 'master_volume') audio.setVolume('master', value / 100)
   else if (key === 'music_volume') audio.setVolume('music', value / 100)
   else if (key === 'graphics_quality' && renderer) {

@@ -12,7 +12,7 @@
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
 }
-.touch-ui .touch-root {
+.touch-ui[data-mode='lobby'] .touch-root {
   display: block;
 }
 .touch-root * {
@@ -105,18 +105,6 @@
   stroke-linejoin: round;
 }
 
-.touch-top {
-  position: absolute;
-  top: calc(var(--safe-t) + var(--pad));
-  right: calc(var(--safe-r) + var(--pad));
-  display: flex;
-  gap: 10px;
-}
-.touch-btn.small {
-  width: 44px;
-  height: 44px;
-}
-
 /* Thumb arc in the bottom-right corner: jump biggest and closest to the thumb. */
 .touch-cluster {
   --jump: clamp(72px, 20vmin, 100px);
@@ -136,16 +124,4 @@
   width: var(--jump);
   height: var(--jump);
   font-size: clamp(14px, 3.8vmin, 18px);
-}
-.touch-btn.sprint {
-  left: 0;
-  bottom: calc((var(--jump) - var(--side)) / 2);
-  width: var(--side);
-  height: var(--side);
-}
-.touch-btn.mode {
-  top: 0;
-  right: calc((var(--jump) - var(--side)) / 2);
-  width: var(--side);
-  height: var(--side);
 }

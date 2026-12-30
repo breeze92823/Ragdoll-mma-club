@@ -22,7 +22,7 @@ export const GYM = {
   red: '#ff2a2a',
   blue: '#2a6bff',
 }
-export const SPAWN = { x: 0, y: 0.05, z: 6 }
+export const SPAWN = { x: 0, y: 0.05, z: 4 }
 export const SPAWN_FACING = Math.PI // yaw the character faces on spawn (PI = toward -Z)
 
 // --- Player modes (modes.js) -------------------------------------------------
@@ -36,13 +36,13 @@ export const PHYSICS = {
   gravity: -22, // m/s^2 for dynamic bodies and the player
   fixedStep: 1 / 60, // s per physics tick; rendering interpolates between ticks
   maxSubSteps: 5, // a long frame never runs more ticks than this
-  walkSpeed: 8, // m/s
-  sprintSpeed: 14, // m/s with Shift held
-  accel: 70, // m/s^2 toward the target velocity on the ground
+  walkSpeed: 4.6, // m/s
+  sprintSpeed: 7.5, // m/s with Shift held
+  accel: 45, // m/s^2 toward the target velocity on the ground
   airAccel: 22, // m/s^2 steering while airborne
-  decel: 60, // m/s^2 when no key is held
+  decel: 45, // m/s^2 when no key is held
   turnSpeed: 12, // rad/s the body turns toward its heading
-  jumpSpeed: 8.5, // m/s
+  jumpSpeed: 7.5, // m/s
   coyoteTime: 0.1, // s after leaving a ledge a jump still counts
   jumpBuffer: 0.12, // s a jump pressed before landing is remembered
   stepHeight: 0.45, // m autostep
@@ -51,16 +51,16 @@ export const PHYSICS = {
   pushMass: 80, // kg the character weighs when shoving dynamic bodies
   killY: -6, // fell this far below the floor: respawn
 }
-export const PLAYER_DIMS = { radius: 0.75, height: 1.8 } // capsule the character controller moves
+export const PLAYER_DIMS = { radius: 0.42, height: 1.8 } // capsule the character controller moves
 
 // --- Look ------------------------------------------------------------------
 export const RENDER = { exposure: 1.0 }
 export const LIGHT = {
   background: '#0b0c10',
-  envIntensity: 0.35,
+  envIntensity: 0.55,
   fillSky: '#c9d3ff',
   fillGround: '#2a2420',
-  fillIntensity: 0.6,
+  fillIntensity: 1.3,
   keyColor: '#fff3e0',
   keyIntensity: 2.2,
   keyOffset: { x: 5, y: 16, z: 7 }, // m from the player to the key light
@@ -124,7 +124,7 @@ export const CAMERA = {
   maxPitch: 1.25,
   firstPersonPitch: 1.45, // |pitch| limit looking up/down in player mode
   eyeHeight: 0.92, // eye height as a fraction of player height (player mode)
-  distance: 7, // resting boom length, m
+  distance: 5.6, // resting boom length, m
   minDistance: 2.5, // wheel in past this enters player mode
   maxDistance: 12,
   followLerp: 14, // 1/s: the one smoothing stage, on the point the camera follows
@@ -173,11 +173,11 @@ export const ANIM = {
   locomotion: {
     minFrequency: 0.7,
     maxFrequency: 3.6,
-    strideDistance: 3.8, // m per cycle
+    strideDistance: 2.6, // m per cycle
     idleSpeed: 0.6,
-    walkSpeed: 2.5,
-    runSpeed: 8,
-    sprintSpeed: 13,
+    walkSpeed: 2,
+    runSpeed: 5.2,
+    sprintSpeed: 8,
     hipSwing: { walk: deg(22), run: deg(42), sprint: deg(56) },
     kneeBend: { walk: deg(30), run: deg(58), sprint: deg(72) },
     armSwing: { walk: deg(18), run: deg(36), sprint: deg(52) },
