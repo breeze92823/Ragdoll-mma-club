@@ -30,7 +30,7 @@ const rewardText = (r) => [r.cash && money(r.cash), r.crates && `${r.crates} cra
 const WHY = { cash: 'Not enough Cash. Win a fight!', owned: 'You already own this.', locked: 'Not unlocked yet.', max: 'Fully trained.', none: 'None left.', loading: 'Still loading your progress.', save: 'Could not save. Nothing was spent.', offline: 'Connection lost. Nothing was spent.' }
 
 export class Menu {
-  // on: { fight(), career(step), tutorial() }
+  // on: { fight(), career(step), tutorial(), practice() }
   constructor(root, on) {
     this.on = on
     this.el = el('div', 'menu hidden')
@@ -257,11 +257,11 @@ export class Menu {
   // Every control on one page, and the way back into the tutorial.
   draw_learn(p) {
     const list = el('div', 'keys', Object.keys(CONTROLS).map((id) => `<div class="keyrow"><span class="cap">${cap(id)}</span><div><b>${CONTROLS[id].name}</b><small>${says(id)}</small></div></div>`).join(''))
-    const tips = el('ul', 'tips', '<li><b>Best combo:</b> jab › cross › head kick.</li><li><b>Block late:</b> press just before a hit lands and it is a perfect block.</li><li><b>Gold bar:</b> stamina. When it is low you hit softer and slower.</li><li><b>Small figure:</b> health. Green is fine, red is nearly done.</li>')
+    const tips = el('ul', 'tips', '<li><b>Best combo:</b> jab › cross › head kick.</li><li><b>Block late:</b> press just before a hit lands and it is a perfect block.</li><li><b>Quick beats power, power beats a guard, a guard or a dodge beats quick.</b></li><li><b>Moving in</b> turns a cross into an overhand, <b>moving back</b> into an uppercut.</li><li><b>Health:</b> head or body at zero is a knockout. Legs at zero puts you down.</li><li><b>Thin gold bar:</b> stamina. When it is low you hit softer and slower.</li>')
     const row = el('div', 'btns')
     const fight = button('First fight', 'gold big', () => this.on.career(Math.min(p.step, LADDER.length - 1)))
     const again = button(this.fresh ? 'Again' : 'Play the tutorial', this.fresh ? 'big' : 'gold big', () => this.on.tutorial())
-    row.append(...(this.fresh ? [fight, again] : [again]))
+    row.append(...(this.fresh ? [fight, again] : [again]), button('Practice', 'big', () => this.on.practice()))
     this.frame(this.fresh ? 'You’re ready!' : 'How to fight', this.fresh ? [row, list, tips] : [list, tips, row])
   }
 

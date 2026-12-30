@@ -40,7 +40,7 @@ export function createGame(stage) {
   installLayout()
   installTouch()
   const lobby = new Lobby(stage, stage.renderer)
-  const menu = new Menu(ui, { fight: () => game.fightNext(), career: (step) => game.career(step), tutorial: () => game.tutorial(), action: () => lobby.act(), gear: () => {} })
+  const menu = new Menu(ui, { fight: () => game.fightNext(), career: (step) => game.career(step), tutorial: () => game.tutorial(), practice: () => game.practice(), action: () => lobby.act(), gear: () => {} })
   const hud = new Hud(ui)
   const touchUi = createFightTouch(ui)
   const cards = new Cards(ui)
@@ -59,7 +59,7 @@ export function createGame(stage) {
   const frameFight = () => {
     const touching = document.body.classList.contains('touch-ui')
     if (layout.portrait) {
-      cam.safe.top = (layout.topAll + 112) / layout.h
+      cam.safe.top = (layout.topAll + 124) / layout.h
       cam.safe.bottom = touching ? Math.min(0.34, 190 / layout.h) : 0.04
     } else {
       cam.safe.top = 0.02

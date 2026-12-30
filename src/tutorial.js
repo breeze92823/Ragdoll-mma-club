@@ -1,6 +1,6 @@
 import * as audio from './audio.js'
 import { LocalSession } from './fight/session.js'
-import { BODY_KICK, CROSS, HEAD, HEAD_KICK, JAB, LEG_KICK, MOVES } from './shared/moves.js'
+import { BODY_KICK, CROSS, HEAD, HEAD_KICK, JAB, LEG_KICK, MOVES, RAGE_STRIKE, isCross } from './shared/moves.js'
 import { ATTACK, IDLE, NO_INPUT, packInput, step as tick } from './shared/sim.js'
 import { store } from './store.js'
 import { button, el } from './ui/dom.js'
@@ -9,22 +9,35 @@ import { layout } from './ui/layout.js'
 
 // The playable tutorial: one control at a time, in the real cage with the real rules, against a
 // partner who only does what the lesson needs. Nobody can lose, tire or run out of time in it, and
-// nothing in it counts for the profile.
+// nothing in it counts for the profile. Practice is the same thing without an end: a list of combos
+// to try, and a partner who stands, blocks or attacks.
 //   need: buttons lit up on touch screens   show: controls drawn on the card
-//   goal: how often, or one mark per control   hit(e, me): does this event count (or which mark)
-//   foe: the strike the partner throws, slowly and announced
+//   goal: how often   each: one mark per strike   seq: strikes that have to follow each other
+//   partner: 'stand', 'guard' (always up), or the strike it throws, announced; power: a held one
 const KICKS = [LEG_KICK, BODY_KICK, HEAD_KICK]
 const FINISH = [JAB, CROSS, HEAD_KICK]
+const same = (want, got) => want === got || (want === CROSS && isCross(got))
 const LESSONS = [
   { title: 'Get close', show: ['move'], need: ['joy'], goal: 1, text: () => (touching() ? 'Push the stick right to walk up to your partner.' : 'Hold D to walk up to your partner.'), near: true },
-  { title: 'Jab', show: ['jab'], need: ['jab'], goal: 3, strikes: [JAB], text: () => 'Your fastest punch. Land 3.' },
-  { title: 'Cross', show: ['cross'], need: ['cross'], goal: 2, strikes: [CROSS], text: () => 'Slower, but it hurts more. Land 2.' },
-  { title: 'Your first combo', show: ['jab', 'cross'], need: ['jab', 'cross'], goal: 2, combo: true, text: () => 'Jab, then cross right away. Do it 2 times.' },
-  { title: 'Kicks', show: ['leg', 'body', 'head'], need: ['lk', 'bk', 'hk'], goal: 3, strikes: KICKS, each: true, text: () => 'Land one of each: leg, body and head.' },
-  { title: 'Block punches', show: ['guardHead'], need: ['block'], goal: 2, foe: CROSS, text: () => (touching() ? 'Hold BLOCK. Let 2 punches hit your guard.' : 'Hold SHIFT. Let 2 punches hit your guard.') },
-  { title: 'Block body kicks', show: ['guardBody'], need: ['block'], goal: 2, foe: BODY_KICK, text: () => (touching() ? 'Hold BLOCK and slide your thumb down. Stop 2 kicks.' : 'Hold C. Stop 2 kicks.') },
-  { title: 'Knock them out', show: ['jab', 'cross', 'head'], need: ['jab', 'cross', 'hk'], goal: 3, finish: true, text: () => 'Jab, cross, head kick, one right after the other!' },
+  { title: 'Punch', show: ['jab', 'cross'], need: ['punch'], goal: 2, each: [JAB, CROSS], text: () => (touching() ? 'Tap PUNCH for a jab, tap again for a cross.' : 'Land a jab, and land a cross.') },
+  { title: 'Your first combo', show: ['jab', 'cross'], need: ['punch'], goal: 2, seq: [JAB, CROSS], text: () => (touching() ? 'Two quick taps. Do it 2 times.' : 'Jab, then cross right away. Do it 2 times.') },
+  { title: 'Kicks', show: ['leg', 'body', 'head'], need: ['kick'], goal: 3, each: KICKS, text: () => (touching() ? 'Swipe KICK down, tap it, then swipe it up.' : 'Land one of each: leg, body and head.') },
+  { title: 'Block punches', show: ['guardHead'], need: ['block'], goal: 2, partner: CROSS, block: true, text: () => (touching() ? 'Hold BLOCK. Let 2 punches hit your guard.' : 'Hold SHIFT. Let 2 punches hit your guard.') },
+  { title: 'Block body kicks', show: ['guardBody'], need: ['block'], goal: 2, partner: BODY_KICK, block: true, text: () => (touching() ? 'Hold BLOCK and slide your thumb down. Stop 2 kicks.' : 'Hold C. Stop 2 kicks.') },
+  { title: 'Dodge', show: ['dodge'], need: ['dodge'], goal: 2, partner: CROSS, power: true, slip: true, text: () => 'When this card flashes red, dodge! Do it 2 times.' },
+  { title: 'Power hit', show: ['power'], need: ['punch'], goal: 2, partner: 'guard', smash: true, text: () => (touching() ? 'Hold PUNCH until your glove glows, then let go.' : 'Hold the cross until your glove glows, then let go.') },
+  { title: 'Knock them out', show: ['jab', 'cross', 'head'], need: ['punch', 'kick'], goal: 3, seq: FINISH, finish: true, text: () => (touching() ? 'PUNCH, PUNCH, then swipe KICK up. Quick!' : 'Jab, cross, head kick, one right after the other!') },
 ]
+const DRILLS = [
+  { title: 'One, two', show: ['jab', 'cross'], seq: [JAB, CROSS], text: () => 'The start of everything.' },
+  { title: 'Head hunter', show: ['jab', 'cross', 'head'], seq: FINISH, text: () => 'The strongest combo. It rocks almost anyone.' },
+  { title: 'High and low', show: ['jab', 'cross', 'body'], seq: [JAB, CROSS, BODY_KICK], text: () => 'Ends under a high guard.' },
+  { title: 'Chop them down', show: ['leg', 'cross', 'head'], seq: [LEG_KICK, CROSS, HEAD_KICK], text: () => 'A slow opponent cannot run away.' },
+  { title: 'Guard breaker', show: ['power', 'jab'], partner: 'guard', smash: true, text: () => 'A power hit opens any guard.' },
+  { title: 'Slip and rip', show: ['dodge', 'cross'], partner: CROSS, power: true, counter: true, text: () => 'Dodge the glowing punch, then hit back: a counter.' },
+  { title: 'Rage strike', show: ['rage'], rage: true, text: () => 'The meter stays full here. Nothing stops it but a dodge.' },
+].map((d) => ({ goal: 1, need: ['punch', 'kick', 'block', 'dodge', 'rage'], ...d }))
+const PARTNERS = [['', 'as needed'], ['stand', 'stands'], ['guard', 'blocks'], [CROSS, 'attacks']]
 const CHEERS = ['Nice!', 'Great!', 'That’s it!', 'Perfect!']
 const REST = 1.1 // seconds of praise between lessons
 
@@ -49,7 +62,9 @@ class LessonSession extends LocalSession {
       f.hp = [100, 100, 100]
       f.sta = f.guard = 100
       f.rocked = 0
+      f.rage = 0
     }
+    if (this.lesson.now?.rage) s.f[0].rage = 100
     // Only the full combo ends it.
     const me = s.f[0]
     if (this.lesson.now?.finish && me.st === ATTACK && me.move === HEAD_KICK && me.link === 3) s.f[1].hp[HEAD] = 1
@@ -63,9 +78,10 @@ export function installTutorial(game, ui) {
 
   // New players only: nobody who has already finished a fight.
   game.wantsTutorial = () => !done && !store.profile.fights
-  game.tutorial = async (auto = false) => {
+  game.practice = () => game.tutorial(false, true)
+  game.tutorial = async (auto = false, drills = false) => {
     if (running || game.busy) return
-    done = true
+    if (!drills) done = true
     game.busy = true
     menu.close()
     const people = [game.me(), { ...game.foeOf(0), name: 'Partner', nick: '' }]
@@ -73,7 +89,7 @@ export function installTutorial(game, ui) {
     game.lobby.leave()
     game.setMode('fight')
     game.busy = false
-    const lesson = (running = new Lesson(ui, game, auto, (how) => {
+    const lesson = (running = new Lesson(ui, game, auto, drills, (how) => {
       lesson.result = how
       show.stop()
     }))
@@ -92,12 +108,15 @@ export function installTutorial(game, ui) {
     game.onFightEnd?.()
     game.toLobby()
     if (lesson.result === 'done') menu.open('learn', true)
-    else if (lesson.result === 'skip') menu.toast('You can find this again under LEARN')
+    else if (lesson.result === 'skip' && !drills) menu.toast('You can find this again under LEARN')
   }
 }
 
 class Lesson {
-  constructor(ui, game, auto, end) {
+  constructor(ui, game, auto, drills, end) {
+    this.drills = drills
+    this.list = drills ? DRILLS : LESSONS
+    this.mode = 0 // practice: which of PARTNERS
     this.ui = ui
     this.game = game
     this.frameT = 0
@@ -109,7 +128,18 @@ class Lesson {
     this.overT = 0
     this.el = el('div', 'lesson', '<header><small></small><h2></h2></header><div class="caps"></div><p></p><div class="marks"></div><em></em>')
     this.el.setAttribute('aria-live', 'polite')
-    this.el.querySelector('header').append(button('Skip tutorial', 'quiet', () => this.end('skip')))
+    this.el.querySelector('header').append(button(drills ? 'Leave' : 'Skip tutorial', 'quiet', () => this.end('skip')))
+    if (drills) {
+      const row = el('div', 'drill')
+      const who = button('', 'quiet', () => {
+        this.mode = (this.mode + 1) % PARTNERS.length
+        name()
+      })
+      const name = () => (who.firstChild.textContent = `Partner ${PARTNERS[this.mode][1]}`)
+      name()
+      row.append(who, button('Next combo', 'quiet', () => this.next()))
+      this.el.append(row)
+    }
     ui.append(this.el)
     document.body.dataset.lesson = ''
     this.next()
@@ -119,11 +149,11 @@ class Lesson {
   }
 
   next() {
-    this.i++
-    this.now = LESSONS[this.i]
+    this.i = (this.i + 1) % this.list.length
+    this.now = this.list[this.i]
+    this.step = 0 // how much of `seq` is done
+    this.rest = 0
     this.marks = Array(this.now.goal).fill(false)
-    this.last = 0
-    this.misses = 0
     this.wait = 75 // ticks until the partner's first strike
     this.el.classList.remove('good', 'now')
     this.hint('')
@@ -132,12 +162,13 @@ class Lesson {
   draw() {
     const L = this.now
     this.touch = touching()
-    this.part('small').textContent = `Lesson ${this.i + 1} of ${LESSONS.length}`
+    this.part('small').textContent = `${this.drills ? 'Combo' : 'Lesson'} ${this.i + 1} of ${this.list.length}`
     this.part('h2').textContent = L.title
     this.part('p').textContent = L.text()
     // One control per mark: the mark sits on the control. Otherwise dots count the repeats.
-    const own = L.each || L.finish
-    this.part('.caps').innerHTML = L.show.map((id, k) => `<span class="cap ${own && this.marks[k] ? 'ok' : ''}">${cap(id)}</span>`).join(L.combo || L.finish ? '<b>›</b>' : '')
+    const own = L.each || (L.seq && (L.finish || this.drills))
+    const lit = (k) => (L.each ? this.marks[k] : this.step > k || this.marks.every(Boolean))
+    this.part('.caps').innerHTML = L.show.map((id, k) => `<span class="cap ${own && lit(k) ? 'ok' : ''}">${cap(id === 'cross' && touching() ? 'jab' : id)}</span>`).join(L.seq || L.counter ? '<b>›</b>' : '')
     this.part('.marks').innerHTML = own || L.goal < 2 ? '' : this.marks.map((m) => `<i class="${m ? 'ok' : ''}"></i>`).join('')
     for (const b of this.ui.querySelectorAll('.ft-btn, .ft-joy')) b.classList.toggle('need', L.need.some((n) => b.classList.contains(n === 'joy' ? 'ft-joy' : n)))
   }
@@ -178,16 +209,30 @@ class Lesson {
   partner(s) {
     const [me, foe] = s.f
     const L = this.now
-    if (!L.foe || this.rest > 0) return NO_INPUT
+    const does = (this.drills && PARTNERS[this.mode][0]) || L.partner || 'stand'
+    // A held strike is seen through to its end.
+    if (foe.st === ATTACK && L.power && !foe.heavy) {
+      this.el.classList.toggle('now', foe.charge >= 4)
+      return packInput(0, 0, 0, 0, 1)
+    }
+    if (foe.st === ATTACK && foe.heavy) return NO_INPUT
+    if (does === 'guard') {
+      this.el.classList.remove('now')
+      return packInput(0, 0, 1)
+    }
+    if (does === 'stand' || this.rest > 0) {
+      this.el.classList.remove('now')
+      return NO_INPUT
+    }
     const dx = me.x - foe.x
     const dz = me.z - foe.z
     const d = Math.hypot(dx, dz) || 1
     if (s.stop === 0) this.wait--
     const near = d < 1.6
-    this.el.classList.toggle('now', near && this.wait < 24 && foe.st !== ATTACK)
+    this.el.classList.toggle('now', near && !L.power && !this.drills && this.wait < 24 && foe.st !== ATTACK)
     if (near && this.wait <= 0 && foe.st === IDLE) {
       this.wait = 80
-      return packInput(0, 0, 0, L.foe)
+      return packInput(0, 0, 0, does, L.power ? 1 : 0)
     }
     if (!near) this.wait = Math.max(this.wait, 30)
     return near ? NO_INPUT : packInput(dx / d, dz / d)
@@ -197,30 +242,49 @@ class Lesson {
     const L = this.now
     if (this.rest > 0) return
     if (e.k === 'miss' && e.i === 0) return this.hint('Too far away. Step closer.')
-    if (L.foe) {
+    if (L.block) {
       if (((e.k === 'blocked' || e.k === 'guardBreak') && e.i === 1) || (e.k === 'perfect' && e.i === 0)) this.count()
-      else if (e.k === 'hit' && e.i === 1) this.hint(L.foe === CROSS ? 'Hold it down before the punch comes.' : touching() ? 'Lower! Slide down while you hold BLOCK.' : 'That one goes to the body: hold C.')
+      else if (e.k === 'hit' && e.i === 1) this.hint(L.partner === CROSS ? 'Hold it down before the punch comes.' : touching() ? 'Lower! Slide down while you hold BLOCK.' : 'That one goes to the body: hold C.')
+      return
+    }
+    if (L.slip || L.counter) {
+      if (e.k === 'slip' && e.i === 0) {
+        if (L.slip) this.count()
+        else this.hint('Now hit back!')
+      } else if (L.counter && e.k === 'hit' && e.i === 0 && e.counter) this.count()
+      else if (e.k === 'dodge' && e.i === 0 && !this.el.classList.contains('now')) this.hint('Too early. Wait for the red flash.')
+      else if (e.k === 'hit' && e.i === 1) this.hint('Dodge as soon as the card flashes.')
+      return
+    }
+    if (L.smash) {
+      if (e.k === 'guardBreak' && e.i === 0) this.count()
+      else if (e.k === 'blocked' && e.i === 0) this.hint('Hold it longer, until your glove glows.')
       return
     }
     if (e.k !== 'hit' || e.i !== 0) return
-    const before = e.combo > 1 ? this.last : 0
-    this.last = e.m
-    if (L.each) {
-      const k = L.strikes.indexOf(e.m)
-      if (k >= 0) this.mark(k)
-    } else if (L.strikes) {
-      if (L.strikes.includes(e.m)) this.count()
-      else this.hint(`That was a ${MOVES[e.m].name.toLowerCase()}. Try the ${L.title.toLowerCase()}.`)
-    } else if (L.combo) {
-      if (e.m === CROSS && before === JAB) this.count()
-      else if (e.m === CROSS) this.hint('Jab first, then cross right away.')
-    } else if (L.finish) {
-      const k = FINISH.indexOf(e.m)
-      const flows = k === 0 || (k > 0 && before === FINISH[k - 1] && this.marks[k - 1])
-      this.marks = FINISH.map((_, n) => flows && n <= k)
-      this.draw()
-      if (!flows) this.hint('Start with the jab, then cross, then head kick.')
+    if (L.rage) {
+      if (e.m === RAGE_STRIKE) this.count()
+      return
     }
+    if (L.each) {
+      const k = L.each.findIndex((m) => same(m, e.m))
+      if (k >= 0) this.mark(k)
+      return
+    }
+    if (!L.seq) return
+    // Strikes that have to flow into each other.
+    if (same(L.seq[this.step], e.m) && (this.step === 0 || e.combo > 1)) this.step++
+    else {
+      if (e.m !== L.seq[0] || this.step > 1) this.hint(`Start with the ${MOVES[L.seq[0]].name.toLowerCase()}, then ${L.seq.slice(1).map((m) => MOVES[m].name.toLowerCase()).join(', then ')}.`)
+      this.step = same(L.seq[0], e.m) ? 1 : 0
+    }
+    if (this.step > 0) this.hint('')
+    if (this.step >= L.seq.length) {
+      if (L.finish) return this.draw()
+      this.step = 0
+      this.count()
+    }
+    this.draw()
   }
 
   update(dt) {

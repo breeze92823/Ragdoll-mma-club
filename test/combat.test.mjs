@@ -194,6 +194,11 @@ test('two quick presses are both remembered, and being hit does not delete them'
   const h = started(1.3)
   const got = run(h, 40, once(M.JAB), (i) => I(i === 1 ? M.HEAD_KICK : i === 2 ? M.CROSS : 0))
   assert.deepEqual(got.filter((e) => e.k === 'swing' && e.i === 1).map((e) => e.m), [M.HEAD_KICK, M.CROSS])
+  // Pressed at once, before a slow first strike has even landed.
+  for (const list of [[M.LEG_KICK, M.CROSS, M.HEAD_KICK], [M.LEG_KICK, M.CROSS, M.BODY_KICK], [M.BODY_KICK, M.CROSS, M.JAB]]) {
+    const q = run(started(1.4), 70, (i) => I(list[i] ?? 0))
+    assert.deepEqual(q.filter((e) => e.k === 'hit').map((e) => e.m), list)
+  }
   // Guard pressed while stunned means: guard instead.
   const g = started(1.3)
   const none = run(g, 40, once(M.JAB), (i) => I(i === 1 ? M.HEAD_KICK : i === 2 ? M.CROSS : 0, i >= 8 ? 1 : 0))
@@ -221,7 +226,7 @@ test('a strike steps in for someone just out of reach, not across the cage', () 
 })
 test('mashing one strike loses to a mid-level bot, timed combos beat it', () => {
   const styles = Object.keys(STYLES)
-  const rate = (pick) => {
+  const rate = (pick, hold = false) => {
     let wins = 0
     for (let k = 0; k < 40; k++) {
       const s = S.createFight({ seed: k + 1 })
@@ -231,15 +236,94 @@ test('mashing one strike loses to a mid-level bot, timed combos beat it', () => 
         const d = Math.hypot(o.x - f.x, o.z - f.z)
         const go = d > 1.4 ? 1 / d : 0
         const press = s.phase === 'count' ? (t % 5 ? 0 : 1) : d < 1.8 ? pick(f, s, t) : 0
-        S.step(s, I(press, 0, (o.x - f.x) * go, (o.z - f.z) * go), think(bot, s, 1))
+        S.step(s, S.packInput((o.x - f.x) * go, (o.z - f.z) * go, 0, press, hold && !f.heavy), think(bot, s, 1))
       }
       if (s.result?.winner === 0) wins++
     }
     return wins / 40
   }
+  for (const m of [M.CROSS, M.HEAD_KICK, M.BODY_KICK]) assert.ok(rate((f) => (f.st === S.IDLE ? m : 0), true) < 0.5, `only power strike ${m}`)
   for (let m = 1; m <= 5; m++) assert.ok(rate((f, s, t) => (t % 5 ? 0 : m)) < 0.5, `only strike ${m}`)
   const next = { [M.JAB]: M.CROSS, [M.CROSS]: M.HEAD_KICK }
-  assert.ok(rate((f) => (f.st === S.ATTACK ? (f.hit === 1 && !f.bufT && f.link < 3 ? next[f.move] ?? 0 : 0) : f.sta > 30 && !f.rest ? M.JAB : 0)) > 0.6)
+  assert.ok(rate((f, s, t) => (f.rage >= 100 ? M.RAGE : t % 5 ? 0 : M.JAB)) < 0.5, 'jabs and rage')
+  assert.ok(rate((f, s, t) => (t % 6 ? 0 : M.DODGE)) < 0.1, 'only dodging')
+  assert.ok(rate((f) => (f.rage >= 100 ? M.RAGE : f.st === S.ATTACK ? (f.hit === 1 && !f.bufT && f.link < 3 ? next[f.move] ?? 0 : 0) : f.sta > 30 && !f.rest ? M.JAB : 0)) > 0.6)
+})
+const H = (press, hold, block = 0) => S.packInput(0, 0, block, press, hold ? 1 : 0)
+test('holding a strike makes it a power strike; a normal tap or a slightly long one does not', () => {
+  const held = (ticks, foe) => run(started(1.4), 50, (i) => H(i ? 0 : M.CROSS, i < ticks), foe).filter((e) => ['hit', 'guardBreak', 'blocked'].includes(e.k))
+  assert.equal(held(2)[0].heavy, 0)
+  assert.equal(held(8)[0].heavy, 0)
+  assert.equal(held(16)[0].heavy, 1)
+  assert.equal(held(50)[0].heavy, 1, 'goes off by itself')
+  assert.ok(held(16)[0].dmg > held(2)[0].dmg * 1.4)
+  assert.equal(held(16, () => I(0, 1))[0].k, 'guardBreak')
+  assert.equal(held(2, () => I(0, 1))[0].k, 'blocked')
+})
+test('a jab beats a strike that is being held', () => {
+  const s = started(1.4)
+  const ev = run(s, 30, (i) => H(i ? 0 : M.CROSS, 1), once(M.JAB, 8)).filter((e) => e.k === 'hit')
+  assert.deepEqual([ev[0].i, ev[0].counter, ev.length], [1, 1, 1])
+})
+test('dodging a strike in any direction makes the next one landed a counter', () => {
+  for (const [x, z] of [[0, 0], [0, 1], [0, -1]]) {
+    const s = started(1.4)
+    const ev = run(s, 45, once(M.CROSS), (i) => I(i === 2 ? M.DODGE : i === 13 ? M.CROSS : 0, 0, x, z))
+    assert.ok(kinds(ev).includes('slip') && !ev.some((e) => e.k === 'hit' && e.i === 0), kinds(ev).join())
+    assert.equal(ev.find((e) => e.k === 'hit' && e.i === 1)?.counter, 1)
+  }
+})
+test('dodging costs stamina, has a pause and is no way to be safe all the time', () => {
+  const s = started(3.4)
+  let safe = 0
+  let n = 0
+  run(s, 240, () => (s.f[0].st === S.DODGING && s.f[0].t <= M.RULES.dodgeSafe && safe++, n++, I(M.DODGE)))
+  assert.ok(safe / n < 0.36, String(safe / n))
+  assert.ok(s.f[0].sta < 40)
+})
+test('a late dodge still counts for a player with lag', () => {
+  const s = started(1.4)
+  s.f[1].grace = 4
+  const ev = run(s, 20, once(M.CROSS), (i) => I(i === 7 ? M.DODGE : 0))
+  assert.ok(kinds(ev).includes('slip') && !kinds(ev).includes('hit'), kinds(ev).join())
+})
+test('moving in or back changes the cross, and combos work with every kind', () => {
+  for (const [dir, want] of [[1, M.OVERHAND], [0, M.CROSS], [-1, M.UPPERCUT]]) {
+    const s = started(1.5)
+    const hits = []
+    let n = 0
+    for (let t = 0; t < 100; t++) {
+      const press = n < 3 && hits.length >= n ? [M.JAB, M.CROSS, M.HEAD_KICK][n++] : 0
+      for (const e of S.step(s, I(press, 0, dir), I(0, hits.length ? 1 : 0))) if (['hit', 'blocked', 'perfect', 'miss'].includes(e.k)) hits.push(`${e.k}${e.m}`)
+    }
+    assert.deepEqual(hits, [`hit${M.JAB}`, `hit${want}`, `hit${M.HEAD_KICK}`])
+  }
+})
+test('a hit into the fence is a slam, once per combo', () => {
+  const s = started(1.4)
+  s.f[0].x = 2.7
+  s.f[1].x = 4.1
+  const ev = run(s, 70, (i) => I(i === 0 ? M.JAB : i === 3 ? M.CROSS : i === 8 ? M.BODY_KICK : i === 24 ? M.JAB : 0))
+  assert.equal(kinds(ev).filter((k) => k === 'cage').length, 1)
+  assert.equal(s.f[0].s.walls, 1)
+})
+test('rage is earned by fighting only, faster when behind, and spent on one strike', () => {
+  const idle = started(3)
+  run(idle, 600)
+  assert.equal(idle.f[0].rage, 0)
+  assert.ok(!kinds(run(idle, 20, once(M.RAGE))).includes('rage'), 'an empty meter does nothing')
+  const gain = (hp) => {
+    const s = started(1.3)
+    s.f[0].hp = [hp, hp, hp]
+    run(s, 12, once(M.JAB))
+    return s.f[0].rage
+  }
+  assert.ok(gain(100) > 0 && gain(60) > gain(100) * 1.3)
+  const s = started(1.4)
+  s.f[0].rage = 100
+  const ev = run(s, 60, once(M.RAGE), once(M.JAB, 10))
+  assert.ok(ev.some((e) => e.k === 'hit' && e.i === 0 && e.m === M.RAGE_STRIKE && e.level === 3), 'a jab does not stop it')
+  assert.ok(s.f[0].rage < 40)
 })
 test('same inputs, same fight; state survives JSON', () => {
   const play = (json) => {

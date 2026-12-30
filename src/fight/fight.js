@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import { ATTACK, DOWN, OUT, RISING } from '../shared/sim.js'
-import { BODY, CROSS, HEAD, HEAD_KICK, JAB, LEGS, TICK_RATE } from '../shared/moves.js'
+import { BODY, HEAD, HEAD_KICK, JAB, LEGS, RAGE_STRIKE, TICK_RATE, isCross, isPunch } from '../shared/moves.js'
 import * as audio from '../audio.js'
 import { readInput } from './controls.js'
 import { motionScale } from './camera.js'
@@ -73,6 +73,15 @@ export class Fight {
       if (this.overT > 0.35) this.fighters.forEach((f, i) => (i === w || w < 0 || s.state.result.method === 'DEC' || s.state.result.method === 'FORFEIT') && f.view && (f.view = null))
     } else this.overT = 0
     this.referee?.direct(dt, this.focus(), this.cam.angle, s.state.phase === 'count' ? 'count' : s.state.phase === 'over' ? 'stop' : 'watch', this.downAt())
+    for (const f of this.fighters) {
+      // Sparks gather on a power strike while it is held.
+      if (f.power > 0.5 && !(f.freeze > 0) && Math.random() < dt * 40) this.effects.sparks(f.fist(f.limb ?? 'ArmR', p), '#ffb347', 2, 1.4, 0.04, 0.3, 3)
+    }
+    // Someone is about to go down: the whole hall is on its feet.
+    if (s.state.phase === 'fight' && s.state.f.some((f) => f.rocked > 0) && (this.loudT = (this.loudT ?? 0) - realDt) <= 0) {
+      this.loudT = 0.45
+      this.hooks.crowd?.(1)
+    }
     this.effects.update(dt, this.cam.camera, realDt)
     this.cam.update(realDt, a, b, s.me === 1 ? -1 : 1)
     this.hud.update(s.state, realDt)
@@ -128,13 +137,55 @@ export class Fight {
         audio.setTension(1)
         break
       case 'swing':
-        audio.play(e.m === JAB || e.m === CROSS ? 'swish' : 'swishHeavy', { pan: this.panOf(e.i), rate: e.m === CROSS ? 0.85 : 1 })
+        audio.play(isPunch(e.m) ? 'swish' : 'swishHeavy', { pan: this.panOf(e.i), rate: isCross(e.m) ? 0.85 : 1 })
+        break
+      case 'charge':
+        audio.play('charge', { pan: this.panOf(e.i) })
+        break
+      case 'power':
+        audio.play('swishHeavy', { gain: 1.5, rate: 0.75, pan: this.panOf(e.i) })
+        att.fist(att.limb ?? 'ArmR', p)
+        effects.ring(p, 0.8, '#ffb347', 0.22)
+        break
+      case 'dodge':
+        audio.play('dodge', { pan: this.panOf(e.i) })
+        effects.dust(att.x, att.z, 7)
+        break
+      case 'slip':
+        hud.pop(e.i, 'DODGED!', 'perfect')
+        audio.play('dodge', { gain: 1.6, rate: 1.35, pan: this.panOf(e.i) })
+        this.hooks.crowd?.(0.55)
+        break
+      case 'cage':
+        // here e.i is the one who hit the fence
+        this.fighters[e.i].freeze = this.fighters[1 - e.i].freeze = frozenFor(e)
+        this.fighters[e.i].stumble = 0.5
+        this.fighters[e.i].kick('bodyX', 12)
+        this.fighters[e.i].kick('headX', 11)
+        audio.play('cage', { pan: this.panOf(e.i) })
+        this.hooks.cage?.(e.x, e.z)
+        this.cam.shake(0.05, 0.3)
+        hud.pop(1 - e.i, 'CAGE SLAM!', 'counter')
+        this.hooks.crowd?.(0.85)
+        break
+      case 'rage':
+        att.freeze = def.freeze = frozenFor(e)
+        att.fist('ArmR', p)
+        audio.play('rage')
+        audio.duck(1, 0.4)
+        effects.flash(p, 1.7, '#ff6a2e', 0.3)
+        effects.ring(p, 2.2, '#ff4a1c', 0.5)
+        effects.sparks(p, '#ff8a3c', 40, 5, 0.06, 0.7, 2)
+        this.cam.lean(1, 1.1)
+        this.hooks.flash?.()
+        hud.pop(e.i, 'RAGE STRIKE!', 'counter')
+        this.hooks.crowd?.(1)
         break
       case 'hit':
         this.hit(e, att, def)
         break
       case 'blocked': {
-        const power = e.m === HEAD_KICK ? 0.7 : e.m === JAB ? 0.2 : 0.45
+        const power = e.m === HEAD_KICK ? 0.7 : isCross(e.m) ? 0.45 : e.m === JAB ? 0.2 : 0.45
         att.connect(e.m, def)
         att.fist(att.limb ?? 'ArmL', p)
         def.react({ ...e, zone: HEAD, power }, true)
@@ -167,7 +218,8 @@ export class Fight {
         audio.play('guardBreak')
         effects.flash(p, 1.3, '#ffb3a0', 0.18)
         effects.sparks(p, '#ffd9c9', 30, 5, 0.05, 0.45)
-        this.cam.punch(att.fx, att.fz, 0.9)
+        if (e.heavy) audio.play('bass')
+        this.cam.punch(att.fx, att.fz, e.heavy ? 1.2 : 0.9)
         hud.pop(e.i, 'GUARD BREAK!', 'break')
         break
       case 'knockdown': {
@@ -216,7 +268,8 @@ export class Fight {
   hit(e, att, def) {
     const { hud, effects, cam } = this
     const heavy = e.m !== JAB
-    const power = Math.min(1.5, (e.dmg / 6.5) * (e.counter ? 1.05 : 1) + 0.12)
+    const level = e.level ?? 1
+    const power = Math.min(1.6, (e.dmg / 6.5) * (e.counter ? 1.05 : 1) + 0.12 + (level - 1) * 0.16)
     e.power = power
     att.connect(e.m, def)
     def.point(e.zone, p)
@@ -229,18 +282,24 @@ export class Fight {
     if (!this.replay) def.bruise(e.zone, this.session.state.f[def.corner].hp[e.zone])
 
     const pan = this.panOf(def.corner)
-    if (e.m >= HEAD_KICK) audio.play('kick', { gain: 0.6 + power * 0.4, pan })
-    else audio.play(heavy ? 'gloveHeavy' : 'gloveLight', { gain: 0.65 + power * 0.4, pan })
+    // Every hit of a combo sounds a step higher than the one before.
+    const rate = 1 + 0.07 * Math.min(4, e.combo - 1)
+    if (!isPunch(e.m) && e.m !== RAGE_STRIKE) audio.play('kick', { gain: 0.6 + power * 0.4, pan, rate })
+    else audio.play(heavy ? 'gloveHeavy' : 'gloveLight', { gain: 0.65 + power * 0.4, pan, rate })
+    if (level > 1) audio.play('bass', { gain: level === 3 ? 1 : 0.65, pan })
     if (e.zone !== HEAD || heavy) audio.play('body', { gain: 0.35 + power * 0.5, rate: e.zone === HEAD ? 1.25 : 0.95, pan })
     if (e.counter) audio.play('counter', { pan })
     if (power > 0.95) audio.play('ooh', { gain: Math.min(1, power - 0.2) })
 
     effects.flash(p, 0.75 + power * 0.8, e.counter ? '#ffb06a' : '#fff4dc', 0.06 + power * 0.03)
     effects.sweat(p, e.nx, e.nz, power, e.zone === LEGS ? 0.4 : 1)
-    if (e.counter || power > 0.85) effects.ring(p, 0.8 + power * 0.7, e.counter ? '#ff8a3c' : '#ffffff', 0.28)
+    if (level === 3) effects.sparks(p, '#fff0c0', 16, 5.5, 0.045, 0.35)
+    if (e.counter || level > 1) effects.ring(p, 0.8 + power * 0.7, e.counter ? '#ff8a3c' : '#ffffff', 0.28)
     if (e.counter) effects.sparks(p, '#ffb347', 18, 5, 0.05, 0.4)
 
     cam.punch(e.nx, e.nz, power)
+    if (e.combo > 1) cam.lean(Math.min(1, 0.3 * (e.combo - 1)), 0.9)
+    if (e.counter) cam.lean(0.7, 0.6)
     if (def.corner === this.session.me && !this.spectator) vibrate(Math.round(18 + 45 * power))
     else if (att.corner === this.session.me && heavy && !this.spectator) vibrate(12)
 
@@ -249,6 +308,7 @@ export class Fight {
     if (e.rocked) {
       hud.pop(def.corner, 'ROCKED!', 'rocked')
       audio.play('rocked')
+      audio.play('roar', { gain: 0.7 })
     }
     this.hooks.crowd?.(0.45 + power * 0.4)
   }

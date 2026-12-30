@@ -116,13 +116,23 @@ function loopable(x, fade = 0.25) {
   return out
 }
 
+// A hit in three layers: the crack of the glove, the thud of the body and a bass drop underneath.
+const crack = (hz, gain) => highpass(noise(0.03, 170, gain), hz)
+const thud = (len, decay, hz, gain) => lowpass(noise(len, decay, gain), hz)
+
 // name -> [group, gain, pitch variation, maker]
 const SOUNDS = {
   swish: ['hits', 0.28, 0.12, () => normalise(resonate(render(0.16, (t) => rnd() * Math.sin((t / 0.16) * Math.PI) ** 2), 1500, 1.2))],
   swishHeavy: ['hits', 0.42, 0.1, () => normalise(resonate(render(0.27, (t) => rnd() * Math.sin((t / 0.27) * Math.PI) ** 2), 700, 1.1))],
-  gloveLight: ['hits', 0.6, 0.12, () => normalise(mix(lowpass(noise(0.09, 60), 3800), thump(0.12, 260, 120, 34, 0.8)))],
-  gloveHeavy: ['hits', 0.95, 0.08, () => normalise(mix(lowpass(noise(0.14, 38), 2600), thump(0.26, 210, 62, 15, 1.3)))],
-  kick: ['hits', 0.95, 0.08, () => normalise(mix(highpass(noise(0.07, 75, 1.1), 900), thump(0.3, 170, 48, 12, 1.2)))],
+  gloveLight: ['hits', 0.66, 0.05, () => normalise(mix(crack(2600, 1.1), thud(0.08, 55, 2400, 0.9), thump(0.13, 300, 125, 30, 0.8)))],
+  gloveHeavy: ['hits', 0.95, 0.05, () => normalise(mix(crack(1900, 1.3), thud(0.16, 30, 1500, 1.1), thump(0.34, 230, 52, 11, 1.4)))],
+  kick: ['hits', 0.98, 0.05, () => normalise(mix(crack(1300, 1.5), thud(0.2, 26, 1000, 1.2), thump(0.4, 190, 42, 9.5, 1.4)))],
+  bass: ['hits', 0.9, 0.04, () => normalise(mix(thump(0.6, 120, 34, 7, 1.3), thud(0.12, 40, 320, 0.7)))],
+  dodge: ['hits', 0.34, 0.1, () => normalise(resonate(render(0.2, (t) => rnd() * Math.sin((t / 0.2) * Math.PI) ** 3), 2300, 0.9))],
+  charge: ['hits', 0.4, 0.03, () => normalise(render(0.45, (t) => Math.sin(TAU * (130 * t + 260 * t * t)) * Math.min(1, t * 9) * Math.min(1, (0.45 - t) * 12) * (0.7 + 0.3 * Math.sin(t * 190))))],
+  cage: ['hits', 0.9, 0.06, () => normalise(mix(thud(0.3, 14, 700, 1), thump(0.4, 120, 45, 9, 1.1), ...[1370, 2130, 2890, 3710].map((h, i) => tone(0.7, h, 7 + i * 2, 0.16)), highpass(noise(0.45, 9, 0.35), 2600)))],
+  rage: ['hits', 1, 0.02, () => normalise(mix(thump(1, 90, 34, 3.4, 1.3), render(0.9, (t) => ((t * 82) % 1 - 0.5) * Math.exp(-t * 3.4) * Math.min(1, t * 30)), highpass(noise(0.4, 9, 0.5), 1500)))],
+  rageReady: ['ui', 0.6, 0, () => normalise(mix(tone(0.7, 196, 5), tone(0.7, 294, 5, 0.8), render(0.7, (t) => (t < 0.12 ? 0 : Math.sin(t * 392 * TAU) * Math.exp(-(t - 0.12) * 5)))))],
   body: ['hits', 0.75, 0.1, () => normalise(mix(lowpass(noise(0.18, 26, 0.7), 700), thump(0.28, 130, 45, 13)))],
   counter: ['hits', 0.75, 0.05, () => normalise(mix(highpass(noise(0.05, 90, 1.4), 2000), tone(0.4, 330, 9, 0.35), tone(0.4, 495, 10, 0.25), thump(0.35, 240, 40, 10)))],
   block: ['hits', 0.6, 0.1, () => normalise(mix(lowpass(noise(0.1, 45), 850), thump(0.13, 150, 95, 28)))],

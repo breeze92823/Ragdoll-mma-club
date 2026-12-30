@@ -31,7 +31,7 @@ Vanilla Three.js + Vite + Rapier (`@dimforge/rapier3d-compat`, wasm inlined; `ma
 - `main.js` boot and settings, `governor.js` automatic quality, `game.js` title -> lobby -> arena, `show.js` one whole match (walkouts, tape, face-off, fight, replay, winner), `store.js` the player's profile (server answers, or local rules when offline).
 - `fight/`: `fight.js` turns events into effects, `fighter.js` animation (pose -> springs -> IK), `poses.js`, `ragdoll.js`, `gear.js`, `cast.js` (painted bot fighters), `referee.js`, `impact.js` (particles), `camera.js`, `controls.js`, `session.js` (offline fight), `replay.js` (knockout recording).
 - `arena/`: `arena.js` cage, lights, screens; `crowd.js` GPU-animated crowd. `gym.js` + `lobby.js`: the lobby.
-- `tutorial.js`: eight playable lessons with the real rules and a scripted partner. Starts from the title for players with no finished fight, and from LEARN in the lobby. `ui/keys.js` holds how each control is named and drawn; change it together with `fight/controls.js`.
+- `tutorial.js`: nine playable lessons with the real rules and a scripted partner, and practice mode (combo list, partner stands / blocks / attacks). Starts from the title for players with no finished fight, and from LEARN in the lobby. `ui/keys.js` holds how each control is named and drawn; change it together with `fight/controls.js`.
 - `net/`: `net.js` connection, `onlineSession.js` prediction, `remotePlayers.js`. `online.js`: matchmaking, challenges, rematch, spectating. `platform.js`: emotes, chat, ads, death screen, videos, events.
 - `bloxity.js` and `bloxityRewards.js` are the only files that call the SDK. Nothing in them may throw.
 - `audio.js`: every sound and all music are synthesised there. `ui/`: DOM interface; `layout.js` turns Bloxity's reserved areas into CSS variables.
@@ -41,6 +41,11 @@ Vanilla Three.js + Vite + Rapier (`@dimforge/rapier3d-compat`, wasm inlined; `ma
 - **Freeze:** a hit sets `state.stop`; no timer or movement runs until it is 0, but `listen` still hears presses.
 - **Combos:** a strike that reached its target can go into the next strike or the guard `RULES.cancel` ticks later. `B` combos after `A` when `cancel + windup(B) < stagger(A)`. Three strikes make a string, then the attacker recovers; from the third hit in a row the victim's stagger is short. Tests cover both.
 - **Buffer:** two presses, 8 ticks, not aged by freezes or stuns; being hit does not delete them, pressing guard while stunned does.
+- **Power strikes:** crosses and kicks wait while the button is held (`charge`), then break any guard. **Dodge:** safe for 6 ticks; a dodged strike makes the next one landed a counter. **Overhand / uppercut:** a cross while moving in / back; every combo works with each of them.
+- **Rage:** only from fighting (never sold), spent on one strike that only a dodge, a guard or distance stops. **Cage slam:** once per combo.
+- Quick beats power, power beats a guard, a guard or dodge beats quick. Keep that when tuning.
+- Press codes (what a button sends) and move numbers differ from 6 up: see the top of `moves.js`. Use `isCross` / `isPunch`, not `=== CROSS`.
+- **Touch:** PUNCH, KICK, BLOCK, DODGE (and RAGE when full); gestures are in `ui/fightTouch.js`.
 - **Perfect block:** only within 4 ticks of a fresh press of guard, never from holding it.
 - After changing a number in `moves.js`, run `npm test`: single-strike mashing must keep losing to mid-level bots.
 

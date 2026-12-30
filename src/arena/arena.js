@@ -210,7 +210,7 @@ export function createArena(renderer) {
     for (const m of [postMesh, railMesh]) m.castShadow = m.receiveShadow = true
     g.add(fence, railMesh, postMesh)
     scene.add(g)
-    return { g, fence, postMesh, railMesh, dir: new Vector2(Math.sin(a), Math.cos(a)), postDir: new Vector2(Math.sin(a + Math.PI / 8), Math.cos(a + Math.PI / 8)) }
+    return { g, fence, postMesh, railMesh, hit: 0, age: 0, dir: new Vector2(Math.sin(a), Math.cos(a)), postDir: new Vector2(Math.sin(a + Math.PI / 8), Math.cos(a + Math.PI / 8)) }
   })
   // Corner stools, outside the fence.
   for (const s of [-1, 1]) {
@@ -367,6 +367,13 @@ export function createArena(renderer) {
     crowd: (level) => crowd.excite(level),
     crowdBase: (v) => crowd.base(v),
     flashes: (v) => crowd.flash(v),
+    // A body hits the fence at the direction x, z: that side gives way and rattles.
+    rattle(x, z, power) {
+      dir.set(x, z)
+      const s = sides.reduce((a, b) => (b.dir.dot(dir) > a.dir.dot(dir) ? b : a))
+      s.hit = power
+      s.age = 0
+    },
     mood(name) {
       goal = MOODS[name] ?? MOODS.fight
     },
@@ -457,6 +464,13 @@ export function createArena(renderer) {
       // The cage parts between the camera and the fighters disappear; the rest stays.
       const outside = cr > APOTHEM - 1.4 && camera.position.y < 3.6
       for (const s of sides) {
+        if (s.hit > 0) {
+          s.age += dt
+          const k = s.hit * Math.exp(-s.age * 5.5)
+          s.fence.position.z = Math.cos(s.age * 34) * 0.2 * k
+          s.railMesh.position.z = Math.cos(s.age * 34) * 0.05 * k
+          if (k < 0.01) s.hit = s.fence.position.z = s.railMesh.position.z = 0
+        }
         const hide = outside && s.dir.dot(dir) > 0.55
         s.fence.visible = !hide
         s.railMesh.visible = !hide

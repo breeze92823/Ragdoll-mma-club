@@ -7,13 +7,16 @@ const tap = (name, cls) => `<span class="tapkey ${cls}">${name}</span>`
 
 export const CONTROLS = {
   move: { name: 'Move', keys: key('A') + key('D') + key('W') + key('S'), touch: tap('STICK', 'round'), text: 'D and A: forward and back. W and S: around.', touchText: 'Left thumb.' },
-  jab: { name: 'Jab', keys: mouse(false) + or + key('J'), touch: tap('JAB', 'red'), text: 'Fast and safe. Starts combos.' },
-  cross: { name: 'Cross', keys: mouse(true) + or + key('K'), touch: tap('CROSS', 'orange'), text: 'Harder. Follow a jab with it.' },
-  leg: { name: 'Leg kick', keys: key('Q'), touch: tap('LEG KICK', 'dark'), text: 'Slows them down.' },
-  body: { name: 'Body kick', keys: key('E'), touch: tap('BODY KICK', 'dark'), text: 'Goes under a high guard.' },
-  head: { name: 'Head kick', keys: key('SPACE'), touch: tap('HEAD KICK', 'dark'), text: 'Slow but huge. Best after a cross.' },
+  jab: { name: 'Jab', keys: mouse(false) + or + key('J'), touch: tap('PUNCH', 'red'), text: 'Fast and safe. Starts combos.' },
+  cross: { name: 'Cross', keys: mouse(true) + or + key('K'), touch: tap('PUNCH', 'red') + tap('PUNCH', 'red'), text: 'Harder. Follow a jab with it.', touchText: 'The second tap is the hard one.' },
+  leg: { name: 'Leg kick', keys: key('Q'), touch: tap('KICK ↓', 'orange'), text: 'Slows them down.', touchText: 'Swipe down. Slows them down.' },
+  body: { name: 'Body kick', keys: key('E'), touch: tap('KICK', 'orange'), text: 'Goes under a high guard.', touchText: 'Just tap. Goes under a high guard.' },
+  head: { name: 'Head kick', keys: key('SPACE'), touch: tap('KICK ↑', 'orange'), text: 'Slow but huge. Best after a cross.', touchText: 'Swipe up. Best after two punches.' },
   guardHead: { name: 'Block head', keys: key('SHIFT'), touch: tap('BLOCK', 'blue'), text: 'Hold it.' },
   guardBody: { name: 'Block body', keys: key('C'), touch: tap('BLOCK ↓', 'blue'), text: 'Hold it.', touchText: 'Hold BLOCK and slide down.' },
+  dodge: { name: 'Dodge', keys: key('F'), touch: tap('DODGE', 'green'), text: 'Steps where you are moving, or back. Your next hit is a counter.' },
+  power: { name: 'Power hit', keys: '<i>hold</i>' + mouse(true) + or + key('K'), touch: '<i>hold</i>' + tap('PUNCH', 'red'), text: 'Hold a cross or a kick, then let go. Breaks a guard.', touchText: 'Hold PUNCH or KICK, then let go. Breaks a guard.' },
+  rage: { name: 'Rage strike', keys: key('R'), touch: tap('RAGE!', 'red'), text: 'When the red meter is full. You fill it by fighting.' },
 }
 export const touching = () => document.body.classList.contains('touch-ui')
 export const cap = (id) => CONTROLS[id][touching() ? 'touch' : 'keys']

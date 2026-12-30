@@ -1,10 +1,16 @@
-import { BODY_KICK, CROSS, HEAD_KICK, JAB, LEG_KICK } from '../shared/moves.js'
-import { strike, touch } from '../fight/controls.js'
+import { BODY_KICK, CROSS, DODGE, HEAD_KICK, LEG_KICK, RAGE } from '../shared/moves.js'
+import { letGo, punch, strike, touch } from '../fight/controls.js'
 import { TOUCH } from '../config.js'
 import { el } from './dom.js'
 
-// On-screen fight controls: joystick under the left thumb, strikes under the right. Hold BLOCK for
-// a high guard, drag down while holding for the body.
+// On-screen fight controls: joystick under the left thumb, four big buttons under the right.
+//   PUNCH  tap: jab, tap again: cross. Keep holding: a power cross.
+//   KICK   tap: body. Swipe up: head, down: leg. Keep holding: more power.
+//   BLOCK  hold: head. Slide down while holding: body.
+//   DODGE  steps where the stick points, or back.
+//   RAGE   only there while the meter is full.
+const HOLD_MS = 200
+const SWIPE = 18
 const finger = (e) => e.pointerType !== 'mouse'
 const capture = (node, id) => {
   try {
@@ -63,17 +69,68 @@ export function createFightTouch(root) {
   })
   for (const t of ['pointerup', 'pointercancel']) zone.addEventListener(t, (e) => e.pointerId === id && release())
 
-  const btn = (cls, label, code) => {
+  // down(e), move(e, dx, dy) and up() with the finger followed wherever it goes.
+  const btn = (cls, label, { down, move, up }) => {
     const b = el('button', `ft-btn ${cls}`, label)
     b.type = 'button'
+    let on = null
+    let x = 0
+    let y = 0
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault()
+      if (on !== null) return
+      on = e.pointerId
+      x = e.clientX
+      y = e.clientY
+      capture(b, on)
       b.classList.add('on')
-      strike(code)
+      down()
     })
-    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, () => b.classList.remove('on'))
+    b.addEventListener('pointermove', (e) => e.pointerId === on && move?.(e.clientX - x, e.clientY - y))
+    const end = (e) => {
+      if (e.pointerId !== on) return
+      on = null
+      b.classList.remove('on')
+      up?.(e.type === 'pointerup')
+    }
+    for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, end)
     return b
   }
+  let punchHold = 0
+  const punchBtn = btn('punch', 'PUNCH', {
+    down() {
+      punch('touch')
+      punchHold = setTimeout(() => strike(CROSS, 'touch'), HOLD_MS)
+    },
+    up() {
+      clearTimeout(punchHold)
+      letGo('touch')
+    },
+  })
+  let kickHold = 0
+  let kicked = false
+  const kick = (code) => {
+    if (kicked) return
+    kicked = true
+    clearTimeout(kickHold)
+    strike(code, 'touch')
+  }
+  const kickBtn = btn('kick', '<small>↑ HEAD</small><b>KICK</b><small>↓ LEG</small>', {
+    down() {
+      kicked = false
+      kickHold = setTimeout(() => kick(BODY_KICK), HOLD_MS)
+    },
+    move(dx, dy) {
+      if (Math.hypot(dx, dy) > SWIPE) kick(Math.abs(dy) < Math.abs(dx) ? BODY_KICK : dy < 0 ? HEAD_KICK : LEG_KICK)
+    },
+    up(lifted) {
+      if (lifted) kick(BODY_KICK)
+      clearTimeout(kickHold)
+      letGo('touch')
+    },
+  })
+  const dodgeBtn = btn('dodge', 'DODGE', { down: () => strike(DODGE) })
+  const rageBtn = btn('rage hidden', 'RAGE!', { down: () => strike(RAGE) })
   const block = el('button', 'ft-btn block', '<b>BLOCK</b><small>HEAD</small>')
   block.type = 'button'
   const word = block.lastChild
@@ -95,15 +152,21 @@ export function createFightTouch(root) {
   block.addEventListener('pointermove', (e) => e.pointerId === held && setBlock(e.clientY - by > 22 ? 2 : 1))
   for (const t of ['pointerup', 'pointercancel']) block.addEventListener(t, () => ((held = null), setBlock(0)))
 
-  pad.append(btn('hk', 'HEAD<br>KICK', HEAD_KICK), btn('bk', 'BODY<br>KICK', BODY_KICK), btn('lk', 'LEG<br>KICK', LEG_KICK), block, btn('jab', 'JAB', JAB), btn('cross', 'CROSS', CROSS))
+  pad.append(rageBtn, dodgeBtn, kickBtn, block, punchBtn)
   box.append(zone, pad)
   root.append(box)
   return {
+    rage(on) {
+      rageBtn.classList.toggle('hidden', !on)
+    },
     show(on) {
       box.classList.toggle('hidden', !on)
       if (!on) {
         release()
         setBlock(0)
+        clearTimeout(punchHold)
+        clearTimeout(kickHold)
+        letGo('touch')
       }
     },
   }

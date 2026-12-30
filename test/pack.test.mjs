@@ -10,7 +10,7 @@ test('a packed fight carries on almost exactly like the original', () => {
   const b = createBot({ style: 'kicker', level: 0.7, seed: 2 })
   for (let i = 0; i < 400; i++) step(s, think(a, s, 0), think(b, s, 1))
   const packed = packState(s)
-  assert.ok(JSON.stringify(packed).length < 480, String(JSON.stringify(packed).length))
+  assert.ok(JSON.stringify(packed).length < 600, String(JSON.stringify(packed).length))
   const c = unpackState(packed, createFight())
   for (let i = 0; i < 10; i++) {
     step(s, 264, 264)

@@ -21,6 +21,9 @@ export class FightCamera {
     this.zoomV = 0
     this.shakeT = 0
     this.shakeA = 0
+    this.close = 0 // 0..1: moved in on a combo or a rage strike
+    this.closeT = 0
+    this.closeTo = 0
     this.cine = null
     this.time = 0
     this.look = new Vector3()
@@ -39,6 +42,11 @@ export class FightCamera {
     this.kickV.z += nz * 2.2 * power * m
     this.zoomV += 1.6 * power * m
     this.shake(0.045 * power, 0.22)
+  }
+  // Leans in for a moment; every further hit of a combo keeps it there.
+  lean(amount, time) {
+    this.closeTo = Math.max(this.closeT > 0 ? this.closeTo : 0, amount * motionScale())
+    this.closeT = time
   }
   shake(amount, time) {
     this.shakeA = Math.max(this.shakeA, amount * motionScale())
@@ -71,6 +79,10 @@ export class FightCamera {
     this.zoom += this.zoomV * Math.min(dt, 0.033)
     this.shakeT -= dt
     if (this.shakeT <= 0) this.shakeA = 0
+
+    this.closeT -= dt
+    const goal = this.closeT > 0 ? this.closeTo : 0
+    this.close += (goal - this.close) * (1 - Math.exp(-(goal > this.close ? 9 : 2.6) * dt))
 
     let fov
     if (this.cine) {
@@ -118,7 +130,7 @@ export class FightCamera {
       this.mid.x += (mx - this.mid.x) * f
       this.mid.z += (mz - this.mid.z) * f
       this.dist += (wantDist - this.dist) * (1 - Math.exp(-3.5 * dt))
-      const d = this.dist * (1 - clamp(this.zoom, -0.05, 0.16))
+      const d = this.dist * (1 - clamp(this.zoom, -0.05, 0.16)) * (1 - 0.17 * this.close)
       const y = this.floorY + (portrait ? 1.3 : 1.18)
       cam.position.set(this.mid.x + Math.sin(this.angle) * d, y + 0.22, this.mid.z + Math.cos(this.angle) * d)
       // Shift the picture up or down so the HUD never covers the fighters.

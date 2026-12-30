@@ -96,7 +96,7 @@ function showFps(now) {
   fpsN = 0
 }
 const loop = (now) => {
-  const dt = Math.min((now - last) / 1000, 0.1)
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.1)) // the first frame can be older than `last`
   last = now
   governor.frame(dt)
   game.update(dt)

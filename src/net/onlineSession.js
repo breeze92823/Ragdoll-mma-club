@@ -1,5 +1,5 @@
 import { RULES, TICK_RATE } from '../shared/moves.js'
-import { ATTACK, HURT, NO_INPUT, createFight, step } from '../shared/sim.js'
+import { ATTACK, DODGING, HURT, NO_INPUT, createFight, step } from '../shared/sim.js'
 import { unpackState } from '../shared/pack.js'
 import { Interpolated } from '../fight/session.js'
 import { net } from './net.js'
@@ -11,8 +11,9 @@ import { net } from './net.js'
 //  - The opponent is shown from the snapshots, carried forward a little between them.
 //  - Your own landed hits play at once; the server's report of the same strike is then skipped.
 const TICK = 1 / TICK_RATE
-const OWN = new Set(['swing', 'hit', 'blocked', 'miss', 'guardBreak'])
-const CONTACT = new Set(['hit', 'blocked', 'guardBreak', 'perfect', 'miss'])
+const OWN = new Set(['swing', 'hit', 'blocked', 'miss', 'guardBreak', 'charge', 'power', 'dodge', 'rage'])
+const ONCE = new Set(['swing', 'charge', 'power', 'dodge', 'rage'])
+const CONTACT = new Set(['hit', 'blocked', 'guardBreak', 'perfect', 'slip', 'miss'])
 
 export class OnlineSession extends Interpolated {
   // info: the server's `matched` or `watch` message; me: corner, or 0 for a spectator
@@ -38,7 +39,7 @@ export class OnlineSession extends Interpolated {
     this.remember(this.mine)
   }
   key(e) {
-    return CONTACT.has(e.k) ? `c${e.k === 'perfect' ? 1 - e.i : e.i}:${e.id}` : e.k === 'swing' ? `s${e.i}:${e.id}` : ''
+    return CONTACT.has(e.k) ? `c${e.k === 'perfect' || e.k === 'slip' ? 1 - e.i : e.i}:${e.id}` : ONCE.has(e.k) ? `${e.k}${e.i}:${e.id}` : ''
   }
 
   snap(m) {
@@ -140,12 +141,12 @@ export class OnlineSession extends Interpolated {
     if (!own) {
       const f = this.state.f[i]
       const at = this.where(i)
-      Object.assign(v, { x: at.x, z: at.z, fx: f.fx, fz: f.fz, vx: f.vx, vz: f.vz, st: f.st, move: f.move, hit: f.hit, slow: f.slow, zone: f.zone, dur: f.dur, rocked: f.rocked, sta: f.sta })
+      Object.assign(v, { x: at.x, z: at.z, fx: f.fx, fz: f.fz, vx: f.vx, vz: f.vz, st: f.st, move: f.move, hit: f.hit, charge: f.charge, heavy: f.heavy, slow: f.slow, zone: f.zone, dur: f.dur, rocked: f.rocked, sta: f.sta })
       v.t = f.t + this.ahead(this.alpha)
     } else {
       // Whether I am hurt, down or out is only ever the server's word.
       const f = this.state.f[i]
-      if (f.st >= HURT && v.st !== ATTACK) Object.assign(v, { st: f.st, t: f.t + this.ahead(this.alpha), dur: f.dur })
+      if (f.st >= HURT && f.st !== DODGING && v.st !== ATTACK && v.st !== DODGING) Object.assign(v, { st: f.st, t: f.t + this.ahead(this.alpha), dur: f.dur })
       v.rocked = f.rocked
     }
     v.x += this.err[i].x

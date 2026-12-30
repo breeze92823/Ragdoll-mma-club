@@ -32,6 +32,8 @@ export class Interpolated {
     v.hit = f.hit
     v.dur = f.dur
     v.move = f.move
+    v.charge = f.charge
+    v.heavy = f.heavy
     v.slow = f.slow
     v.zone = f.zone
     v.rocked = f.rocked

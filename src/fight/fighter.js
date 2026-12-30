@@ -2,8 +2,8 @@ import { Group, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, Vector3 } f
 import { BONE_NAMES, PoseBuffer, PlayerRig } from '../avatar/rig.js'
 import { disposeCharacter } from '../avatar/character.js'
 import { makeAnimator } from '../avatar/animator.js'
-import { ATTACK, BLOCK, DOWN, HURT, OUT, RISING } from '../shared/sim.js'
-import { BODY, HEAD, LEGS, MOVES } from '../shared/moves.js'
+import { ATTACK, BLOCK, DODGING, DOWN, HURT, OUT, RISING } from '../shared/sim.js'
+import { BODY, HEAD, JAB, HEAD_KICK, LEGS, MOVES, RULES } from '../shared/moves.js'
 import { EmotePlayer, applyClip } from '../avatar/clips.js'
 import { Gear } from './gear.js'
 import { solveLimb } from './ik.js'
@@ -19,7 +19,8 @@ const clamp = (v, lo = 0, hi = 1) => (v < lo ? lo : v > hi ? hi : v)
 const ease = (t) => t * t * (3 - 2 * t)
 const easeIn = (t) => t * t
 
-const SPRINGS = ['headX', 'headY', 'headZ', 'bodyX', 'bodyY', 'bodyZ', 'legZ', 'drop', 'squash']
+const SPRINGS = ['headX', 'headY', 'headZ', 'bodyX', 'bodyY', 'bodyZ', 'legZ', 'drop', 'squash', 'armLX', 'armLZ', 'armRX', 'armRZ']
+const LOOSE = new Set(['armLX', 'armLZ', 'armRX', 'armRZ'])
 const BRUISES = [
   // zone, bone, place in rig units from the bone, size
   [HEAD, 'Neck1', [0.42, 0.95, 0.78], 0.2], [HEAD, 'Neck1', [-0.42, 0.95, 0.78], 0.2], [HEAD, 'Neck1', [0.5, 0.5, 0.79], 0.24],
@@ -30,6 +31,7 @@ const bruiseGeo = new SphereGeometry(1, 10, 6)
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), pole = new Vector3()
 
 const tmpQ = new Quaternion()
+const S1 = (limb) => `${limb ?? 'ArmR'}1`
 const root = (f, limb) => f.root.nodes[`${limb}1`]
 
 export class Fighter {
@@ -52,6 +54,9 @@ export class Fighter {
     this.springs = Object.fromEntries(SPRINGS.map((k) => [k, { v: 0, x: 0 }]))
     this.freeze = 0
     this.shake = 0
+    this.limp = 0 // 1 right after a heavy hit: the arms and the head hang loose
+    this.stumble = 0 // seconds of catching their balance
+    this.power = 0 // 0..1, how far a power strike is wound up
     this.time = Math.random() * 10
     this.stride = 0
     this.strikeW = 0
@@ -151,7 +156,7 @@ export class Fighter {
   // A strike reached this fighter: everything here is feel only.
   react(e, blocked) {
     const s = clamp(e.power, 0.15, 1.6)
-    const side = e.m === 1 ? 1 : -1 // jabs come from their left, the rest from the right
+    const side = e.m === JAB ? 1 : -1 // jabs come from their left, the rest from the right
     if (blocked) {
       this.kick('bodyX', -3 * s)
       this.kick('drop', -0.7 * s)
@@ -159,15 +164,29 @@ export class Fighter {
       return
     }
     this.shake = 0.018 + 0.03 * s
+    // Light hits snap the head. Heavy ones shake the arms loose and cost them their footing, and
+    // the end of a combo sends them reeling.
+    const level = e.level ?? 1
+    if (level > 1) {
+      const k = level === 3 ? 1.5 : 1
+      this.limp = Math.min(1, 0.62 * k)
+      this.stumble = 0.42 * k
+      const fling = e.zone === BODY ? -1 : 1 // forward around a body shot, back from a head shot
+      this.kick('armLX', fling * (9 + Math.random() * 5) * k)
+      this.kick('armRX', fling * (9 + Math.random() * 5) * k)
+      this.kick('armLZ', (6 + 6 * Math.random()) * k)
+      this.kick('armRZ', -(6 + 6 * Math.random()) * k)
+      this.kick('bodyY', side * 7 * k)
+    }
     this.kick('squash', 2.2 * s)
     this.jolt = true
     if (e.zone === HEAD) {
       this.hurtPose = P.HURT_HEAD
       this.kick('headX', -(9 + 9 * s))
       this.kick('headY', side * 11 * s)
-      this.kick('headZ', side * (e.m === 3 ? 16 : 5) * s)
+      this.kick('headZ', side * (e.m === HEAD_KICK ? 16 : 5) * s)
       this.kick('bodyX', -5 * s)
-      this.kick('bodyZ', side * (e.m === 3 ? 7 : 2) * s)
+      this.kick('bodyZ', side * (e.m === HEAD_KICK ? 7 : 2) * s)
     } else if (e.zone === BODY) {
       this.hurtPose = P.HURT_BODY
       this.kick('bodyX', 9 * s)
@@ -229,6 +248,7 @@ export class Fighter {
     this.emote.stop()
     this.script = null
     this.walkSpeed = 0
+    this.limp = this.stumble = this.power = 0
     this.freeze = this.shake = this.strikeW = this.lift = this.lunge = 0
     for (const s of Object.values(this.springs)) s.x = s.v = 0
     const rig = this.root?.nodes.Rig1
@@ -307,6 +327,8 @@ export class Fighter {
     let strike = 0
     let lift = 0
     let lunge = 0
+    const waiting = v.st === ATTACK && v.charge > 0 && !v.heavy
+    this.power += ((waiting ? clamp(v.charge / RULES.chargeMin) : v.st === ATTACK && v.heavy ? 1 : 0) - this.power) * Math.min(1, dt * 22)
     if (v.st === ATTACK) {
       const m = MOVES[v.move]
       const S = P.STRIKES[v.move]
@@ -314,7 +336,11 @@ export class Fighter {
       const R = Math.ceil((v.hit === 2 ? m.whiff : m.recovery) * v.slow)
       const t = v.t
       let wind = 0
-      if (t < W) {
+      if (waiting) wind = 1.12
+      else if (v.heavy && t < W) {
+        strike = easeIn(clamp((t - W + RULES.heavyDelay) / RULES.heavyDelay))
+        wind = 1.12 * (1 - strike)
+      } else if (t < W) {
         const u = clamp(t / W)
         wind = u < 0.5 ? ease(u / 0.5) : 1 - easeIn((u - 0.5) / 0.5)
         strike = u < 0.45 ? 0 : easeIn((u - 0.45) / 0.55)
@@ -333,6 +359,14 @@ export class Fighter {
     } else if (v.st === BLOCK) {
       T.copyFrom(v.zone === 2 ? P.BLOCK_BODY : P.BLOCK_HEAD)
       k = 38
+    } else if (v.st === DODGING) {
+      // Low and leaning the way they go.
+      const u = clamp(v.t / v.dur)
+      T.lerpBetween(P.DUCK, P.GUARD, ease(clamp((u - 0.55) / 0.45)))
+      const lean = 0.34 * (1 - u)
+      const sp = Math.hypot(v.vx, v.vz) || 1
+      T.add('Rig1', ((v.vx * v.fx + v.vz * v.fz) / sp) * lean, 0, -((v.vz * v.fx - v.vx * v.fz) / sp) * lean * 1.3)
+      k = 46
     } else if (v.st === HURT) {
       const u = clamp(v.t / Math.max(6, v.dur))
       T.lerpBetween(this.hurtPose, P.GUARD, ease(clamp((u - 0.45) / 0.55)))
@@ -358,6 +392,24 @@ export class Fighter {
       T.add('ArmL1', a * 2)
       T.add('ArmR1', a * 2)
       T.bobY -= a * 0.25
+    }
+    if (this.stumble > 0 && v.st !== DOWN && v.st !== OUT) {
+      // Quick, untidy steps to stay up.
+      this.stumble -= dt
+      const a = clamp(this.stumble / 0.3)
+      const w = Math.sin(this.time * 21)
+      T.add('LegL1', w * 0.42 * a, 0, 0.12 * a)
+      T.add('LegR1', -w * 0.42 * a, 0, -0.12 * a)
+      T.add('LegL2', Math.max(0, w) * 0.6 * a)
+      T.add('LegR2', Math.max(0, -w) * 0.6 * a)
+      T.add('Spine1', -0.1 * a, 0, Math.sin(this.time * 13) * 0.12 * a)
+      T.bobY -= 0.05 * a
+    }
+    if (waiting) {
+      // Shaking with effort.
+      T.add('Spine1', Math.sin(this.time * 70) * 0.02 * this.power)
+      T.add(S1(this.limb), Math.sin(this.time * 83) * 0.05 * this.power)
+      T.bobY -= 0.05 * this.power
     }
     this.strikeW = strike
     this.lift += (lift - this.lift) * Math.min(1, dt * 40)
@@ -406,8 +458,9 @@ export class Fighter {
     for (const key of SPRINGS) {
       const s = this.springs[key]
       if (Math.abs(s.x) < 1e-4 && Math.abs(s.v) < 1e-3) continue
-      const K = key === 'drop' || key === 'squash' ? 260 : 190
-      const C = key === 'drop' ? 17 : key === 'squash' ? 11 : 13
+      const loose = LOOSE.has(key)
+      const K = loose ? 70 : key === 'drop' || key === 'squash' ? 260 : 190
+      const C = loose ? 5.5 : key === 'drop' ? 17 : key === 'squash' ? 11 : 13
       for (let i = 0; i < n; i++) {
         s.v += (-K * s.x - C * s.v) * h
         s.x += s.v * h
@@ -415,6 +468,7 @@ export class Fighter {
       s.x = clamp(s.x, -1.1, 1.1)
     }
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 0.12)
+    if (this.limp > 0) this.limp = Math.max(0, this.limp - dt * 1.9)
   }
 
   apply(dt, frozen, foe) {
@@ -438,6 +492,16 @@ export class Fighter {
       o.add('Spine2', s.bodyX.x * 0.4, 0, s.bodyZ.x * 0.5)
       o.add('LegL1', 0, 0, s.legZ.x)
       o.add('LegL2', Math.abs(s.legZ.x) * 0.8)
+      if (this.limp > 0 && this.strikeW < 0.1) {
+        // Loose limbs: the pose lets go of the arms and they swing after the body.
+        const l = this.limp
+        o.lerpArms(P.STAND, l * 0.85)
+        o.add('Neck1', s.headX.x * l * 0.5, 0, s.headZ.x * l * 0.5)
+      }
+      o.add('ArmL1', s.armLX.x, 0, Math.max(-0.2, s.armLZ.x))
+      o.add('ArmR1', s.armRX.x, 0, Math.min(0.2, s.armRZ.x))
+      o.add('ArmL2', -Math.abs(s.armLX.x) * 0.7)
+      o.add('ArmR2', -Math.abs(s.armRX.x) * 0.7)
       this.rig.applyPose(o)
       // Soft body: a hit flattens the fighter for a moment and it wobbles back.
       const q = s.squash.x * 0.5
@@ -462,6 +526,8 @@ export class Fighter {
     }
     g.updateMatrixWorld(true)
     if (this.strikeW > 0.02 && foe?.root) this.reach()
+    // A power punch swells the glove until it is let go.
+    if (this.gear) for (const h of this.gear.hands) h.swell = 1 + (this.limb === `Arm${h.side}` ? 0.42 * this.power : 0)
     this.gear?.follow()
   }
 

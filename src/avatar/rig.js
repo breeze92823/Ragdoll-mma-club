@@ -55,6 +55,13 @@ export class PoseBuffer {
     this.bobY = from.bobY + (to.bobY - from.bobY) * t
   }
 
+  // Blends only the arms toward another pose, in place.
+  lerpArms(to, t) {
+    const a = this.rotations
+    const b = to.rotations
+    for (let i = BONE_INDEX.ArmL1 * 3; i < (BONE_INDEX.ArmR2 + 1) * 3; i++) a[i] += (b[i] - a[i]) * t
+  }
+
   // Clear, then write a static { Bone: {x, y, z} } definition scaled by weight.
   applyDefinition(definition, weight = 1) {
     this.reset()

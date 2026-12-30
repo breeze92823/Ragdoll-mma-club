@@ -24,6 +24,7 @@ export class Show {
     this.each = null // runs every frame during a scene
     this.active = false
     this.token = 0
+    this.hud.onRage = (on) => this.touchUi.rage(on)
   }
 
   // --- Time ---
@@ -202,6 +203,8 @@ export class Show {
         match.onEvent?.(e)
       },
       slam: () => this.arena.flashes(0.8),
+      cage: (x, z) => this.arena.rattle(x, z, 1),
+      flash: () => this.arena.flashes(1),
     }
   }
 

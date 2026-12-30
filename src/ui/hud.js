@@ -1,10 +1,13 @@
-import { TICK_RATE } from '../shared/moves.js'
+import { RULES, TICK_RATE } from '../shared/moves.js'
 import { DOWN, tapsNeeded } from '../shared/sim.js'
 import { el, esc } from './dom.js'
+import { cap, touching } from './keys.js'
+import { play } from '../audio.js'
 
-// The fight HUD. Gold bars are stamina; health is separate for head, body and legs: the body
-// silhouette turns green -> yellow -> red, and a small bar for the part just hit shows above the
-// stamina. Pop-ups stay at the sides. Your side is always on the left.
+// The fight HUD. Three health bars (head and body end the fight at zero, legs put you down), each
+// with the last hit draining behind it in white; under them the thin gold stamina bar and the rage
+// meter. The body silhouette shows the same health in green, yellow and red. Pop-ups stay at the
+// sides, and only "FINISH THEM!" may use the top. Your side is always on the left.
 const BODY_SVG = `<svg viewBox="0 0 44 64" aria-hidden="true">
 <path class="z0" d="M15 2h14v13H15z"/><path class="z1" d="M12 17h20v20H12zM4 17h6v18H4zM34 17h6v18h-6z"/><path class="z2" d="M12 39h9v23h-9zM23 39h9v23h-9z"/></svg>`
 const ZONE_NAMES = ['HEAD', 'BODY', 'LEGS']
@@ -15,8 +18,8 @@ export class Hud {
     this.el = el('div', 'hud hidden')
     this.sides = ['l', 'r'].map((s) => {
       const side = el('div', `hud-side ${s}`)
-      side.innerHTML = `<div class="sil">${BODY_SVG}</div><div class="bars"><div class="zone"><b></b><i><u></u></i></div><div class="sta"><u></u></div></div>`
-      return { el: side, sil: [0, 1, 2].map((z) => side.querySelector(`.z${z}`)), zone: side.querySelector('.zone'), zoneName: side.querySelector('.zone b'), zoneBar: side.querySelector('.zone u'), sta: side.querySelector('.sta u'), staBox: side.querySelector('.sta'), hp: [-1, -1, -1], s: -1, t: 0 }
+      side.innerHTML = `<div class="sil">${BODY_SVG}</div><div class="bars">${ZONE_NAMES.map((n, z) => `<div class="hp h${z}"><b>${n}</b><i><s></s><u></u></i></div>`).join('')}<div class="sta"><u></u></div><div class="fury"><u></u><span></span></div></div>`
+      return { el: side, sil: [0, 1, 2].map((z) => side.querySelector(`.z${z}`)), bars: [0, 1, 2].map((z) => side.querySelector(`.h${z}`)), rage: side.querySelector('.fury'), r: -1, sta: side.querySelector('.sta u'), staBox: side.querySelector('.sta'), hp: [-1, -1, -1], s: -1 }
     })
     this.mid = el('div', 'hud-mid', '<div class="nm a"></div><div class="clock"><b></b><small></small></div><div class="nm b"></div>')
     this.names = [this.mid.querySelector('.a'), this.mid.querySelector('.b')]
@@ -29,8 +32,10 @@ export class Hud {
     this.says = ['l', 'r'].map((s) => el('div', `says ${s}`))
     this.big = el('div', 'big-msg')
     this.tap = el('div', 'tap hidden', '<b>GET UP!</b><span>TAP FAST</span><i><u></u></i><em></em>')
+    this.finish = el('div', 'finish hidden', '<b></b><i><u></u></i>')
     this.note = el('div', 'net-note hidden')
-    this.el.append(bar, ...this.says, ...this.pops, ...this.combo, this.big, this.tap, this.note)
+    this.onRage = null // the meter of this player is full, or no longer
+    this.el.append(bar, ...this.says, ...this.pops, ...this.combo, this.big, this.finish, this.tap, this.note)
     root.append(this.el)
     this.pool = this.pops.map((p) => Array.from({ length: 4 }, () => {
       const n = el('div', 'pop')
@@ -51,12 +56,20 @@ export class Hud {
       this.names[side].dataset.corner = corner ? 'blue' : 'red'
       this.sides[side].el.dataset.corner = corner ? 'blue' : 'red'
       this.sides[side].hp.fill(-1)
-      this.sides[side].zone.classList.remove('on')
+      this.sides[side].r = -1
       this.combo[side].textContent = ''
     }
     this.message('')
+    this.setRage(false)
+  }
+  setRage(on) {
+    this.raging = on
+    this.onRage?.(on)
   }
   hide() {
+    this.setRage(false)
+    this.finish.classList.add('hidden')
+    this.finishing = ''
     this.el.classList.add('hidden')
   }
 
@@ -78,15 +91,29 @@ export class Hud {
         const hit = u.hp[z] >= 0 && hp < u.hp[z]
         u.hp[z] = hp
         u.sil[z].style.fill = hue(hp)
+        const bar = u.bars[z]
+        bar.style.setProperty('--hp', hp / 100)
+        bar.style.setProperty('--k', hue(hp))
+        bar.classList.toggle('low', hp <= 30)
         if (hit) {
-          u.zoneName.textContent = ZONE_NAMES[z]
-          u.zoneBar.style.transform = `scaleX(${hp / 100})`
-          u.zoneBar.style.background = hue(hp)
-          u.zone.classList.add('on')
-          u.t = 1.8
+          bar.classList.remove('hit')
+          void bar.offsetWidth
+          bar.classList.add('hit')
         }
       }
-      if (u.t > 0 && (u.t -= dt) <= 0) u.zone.classList.remove('on')
+      const rage = Math.round(f.rage)
+      if (rage !== u.r) {
+        u.r = rage
+        const full = rage >= RULES.rageMax
+        u.rage.firstChild.style.transform = `scaleX(${rage / 100})`
+        u.rage.classList.toggle('full', full)
+        const mine = side === 0 && !this.spectator
+        u.rage.lastChild.innerHTML = full ? (mine && !touching() ? `RAGE ${cap('rage')}` : 'RAGE') : ''
+        if (mine && full !== this.raging) {
+          this.setRage(full)
+          if (full) play('rageReady')
+        }
+      }
       const sta = Math.round(f.sta)
       if (sta !== u.s) {
         u.s = sta
@@ -96,6 +123,15 @@ export class Hud {
       if (this.comboT[side] > 0 && (this.comboT[side] -= dt) <= 0) this.combo[side].classList.remove('on')
     }
     const mine = s.f[this.me]
+    // The moment to end it, or to survive.
+    const foe = s.f[1 - this.me]
+    const which = s.phase !== 'fight' ? '' : foe.rocked > 0 ? 'go' : mine.rocked > 0 && !this.spectator ? 'hold' : ''
+    if (which !== this.finishing) {
+      this.finishing = which
+      this.finish.className = `finish ${which || 'hidden'}`
+      this.finish.firstChild.textContent = which === 'go' ? 'FINISH THEM!' : 'BLOCK OR DODGE!'
+    }
+    if (which) this.finish.lastChild.firstChild.style.transform = `scaleX(${(which === 'go' ? foe : mine).rocked / RULES.rockedTicks})`
     const down = s.phase === 'count' && mine.st === DOWN && !this.spectator
     if (down !== this.downShown) {
       this.downShown = down
