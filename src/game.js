@@ -21,7 +21,7 @@ export function createGame(stage) {
   ui.id = 'ui'
   document.body.append(ui)
   const hud = new Hud(ui)
-  const arena = createArena()
+  const arena = createArena(stage.renderer)
   const cam = new FightCamera(stage.camera)
   const effects = new Effects(arena.scene)
   const fighters = [new Fighter(arena.scene, 0), new Fighter(arena.scene, 1)]
@@ -41,9 +41,11 @@ export function createGame(stage) {
     for (const f of fighters) f.reset()
     effects.clear()
     const session = new LocalSession({ seed: (Math.random() * 1e9) | 0, bot })
-    fight = new Fight({ session, fighters, effects, camera: cam, hud, referee })
+    fight = new Fight({ session, fighters, effects, camera: cam, hud, referee, hooks: { crowd: (v) => arena.crowd(v) } })
     hud.show(['You', foe.name], 0, [false, true])
     hud.message('ROUND 1', 'gold')
+    arena.mood('fight')
+    arena.screen(['YOU', 'VS', foe.name.toUpperCase()])
     setFightControls(true)
     audio.music('fight')
     audio.crowdLevel(0.5)
@@ -63,6 +65,7 @@ export function createGame(stage) {
     },
     update(dt) {
       fight?.update(dt)
+      arena.update(dt, stage.camera)
       if (fight?.over && fight.heart <= 0 && !ui.querySelector('.again')) {
         setFightControls(false)
         const b = button('Next fight', 'gold big again', () => start())
@@ -70,7 +73,12 @@ export function createGame(stage) {
         ui.append(b)
       }
     },
+    setQuality(p) {
+      arena.setQuality(p)
+      effects.quality = p.particles
+    },
     resize(w, h) {
+      arena.setViewport(h * stage.renderer.getPixelRatio())
       effects.setViewport(h * stage.renderer.getPixelRatio(), stage.camera.fov)
     },
   }

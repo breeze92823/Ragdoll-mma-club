@@ -75,6 +75,28 @@ export function installDev(hooks) {
       })
       document.body.append(c)
     },
+    // Draw calls and triangles of one full frame, and how long the GPU needs for it.
+    async perf(n = 40) {
+      const info = renderer.info
+      const gl = renderer.getContext()
+      const px = new Uint8Array(4)
+      info.autoReset = false
+      info.reset()
+      const t0 = performance.now()
+      for (let i = 0; i < n; i++) {
+        game.update(1 / 60)
+        postfx.render()
+      }
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)
+      const ms = (performance.now() - t0) / n
+      const out = { ms: +ms.toFixed(1), calls: Math.round(info.render.calls / n), tris: Math.round(info.render.triangles / n), geometries: info.memory.geometries, textures: info.memory.textures }
+      info.autoReset = true
+      return out
+    },
+    view(p, l, fov = 50) {
+      game.cam.shot({ time: 99, from: { p, l, fov } })
+      api.step(0.05)
+    },
     clear: () => (document.querySelector('#sheet')?.remove(), api.go()),
   }
   window.__game = api

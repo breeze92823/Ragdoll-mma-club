@@ -78,10 +78,10 @@ export const MATERIAL_PBR = {
 
 // --- Graphics presets, picked by the Bloxity graphics_quality setting ----------
 export const GRAPHICS_PRESETS = {
-  Low: { shadows: false, shadowMap: 512, antialias: false, dpr: 1, bloom: false, particles: 0.35 },
-  Medium: { shadows: true, shadowMap: 1024, antialias: false, dpr: 1.25, bloom: false, particles: 0.6 },
-  High: { shadows: true, shadowMap: 2048, antialias: true, dpr: 2, bloom: true, particles: 1 },
-  Ultra: { shadows: true, shadowMap: 4096, antialias: true, dpr: 2, bloom: true, particles: 1 },
+  Low: { shadows: false, shadowMap: 512, antialias: false, dpr: 1, bloom: false, particles: 0.35, crowd: 0.3, beams: 0 },
+  Medium: { shadows: true, shadowMap: 1024, antialias: true, dpr: 1.25, bloom: false, particles: 0.6, crowd: 0.55, beams: 1 },
+  High: { shadows: true, shadowMap: 1024, antialias: true, dpr: 1.5, bloom: true, particles: 1, crowd: 0.8, beams: 1 },
+  Ultra: { shadows: true, shadowMap: 2048, antialias: true, dpr: 2, bloom: true, particles: 1, crowd: 1, beams: 1 },
 }
 
 // Bloom (postfx.js): only HDR-bright pixels (above threshold, linear, before
@@ -97,14 +97,14 @@ export const NEON = { k: 3.5, plainMax: 1.2 }
 // is a full-screen multi-pass blur, so it stays off on phones).
 export const COARSE_POINTER = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 export const DEFAULT_GRAPHICS = COARSE_POINTER ? 'Medium' : 'High'
-export const MOBILE_GRAPHICS_CAP = { dpr: 1.5, shadowMap: 1024, particles: 0.6 }
+export const MOBILE_GRAPHICS_CAP = { dpr: 1.5, shadowMap: 1024, particles: 0.6, crowd: 0.35 }
 
 // The preset to render with on this device.
 export function graphicsPreset(name) {
   const p = GRAPHICS_PRESETS[name] ?? GRAPHICS_PRESETS[DEFAULT_GRAPHICS]
   if (!COARSE_POINTER) return p
   const cap = MOBILE_GRAPHICS_CAP
-  return { ...p, dpr: Math.min(p.dpr, cap.dpr), shadowMap: Math.min(p.shadowMap, cap.shadowMap), bloom: false, particles: Math.min(p.particles, cap.particles) }
+  return { ...p, dpr: Math.min(p.dpr, cap.dpr), shadowMap: Math.min(p.shadowMap, cap.shadowMap), bloom: false, particles: Math.min(p.particles, cap.particles), crowd: Math.min(p.crowd, cap.crowd) }
 }
 
 // --- Touch controls (touch.js) --------------------------------------------------

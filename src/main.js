@@ -7,6 +7,7 @@ import { installFightControls } from './fight/controls.js'
 import { createPostFx } from './postfx.js'
 import { setNeonBloom } from './propkit.js'
 import { initPhysics } from './physics.js'
+import { createGovernor } from './governor.js'
 import { createGame } from './game.js'
 
 // Boot order: Bloxity SDK -> renderer -> Rapier (async wasm) -> game (scenes, UI) -> loop.
@@ -15,18 +16,21 @@ let renderer = null
 let postfx = null
 let game = null
 
+const governor = createGovernor((q) => {
+  renderer.shadowMap.enabled = q.shadows
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.dpr))
+  postfx?.configure(q)
+  setNeonBloom(q.bloom)
+  game?.setQuality?.(q)
+  resize()
+})
+
 function applySetting(key, value) {
   if (key === 'fullscreen') bloxity.requestFullscreen(value)
   else if (key === 'master_volume') audio.setVolume('master', value / 100)
   else if (key === 'music_volume') audio.setVolume('music', value / 100)
   else if (key === 'graphics_quality' && renderer) {
-    const next = graphicsPreset(value)
-    renderer.shadowMap.enabled = next.shadows
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, next.dpr))
-    postfx?.configure(next)
-    setNeonBloom(next.bloom)
-    game?.setQuality?.(next)
-    resize()
+    governor.setPreset(graphicsPreset(value))
   }
 }
 bloxity.onSetting(applySetting)
@@ -74,6 +78,7 @@ let frames = 0
 const loop = (now) => {
   const dt = Math.min((now - last) / 1000, 0.1)
   last = now
+  governor.frame(dt)
   game.update(dt)
   postfx.render()
   if (++frames === 2) bloxity.notifyFirstFrame()
@@ -81,4 +86,4 @@ const loop = (now) => {
 renderer.setAnimationLoop(loop)
 window.addEventListener('beforeunload', bloxity.teardown)
 
-if (import.meta.env.DEV) import('./dev.js').then((m) => m.installDev({ game, stage, renderer, camera, postfx, audio, bloxity, loop }))
+if (import.meta.env.DEV) import('./dev.js').then((m) => m.installDev({ game, stage, renderer, camera, postfx, audio, bloxity, governor, loop }))

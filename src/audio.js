@@ -14,6 +14,7 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v))
 
 let ctx = null
 let master = null
+let limiterNode = null
 let world = null // low-pass filter in front of music, crowd and hits
 const groups = {}
 const volumes = { master: 0.8, music: 0.8 }
@@ -375,7 +376,7 @@ export function unlock() {
     return
   }
   master = ctx.createGain()
-  const limiter = ctx.createDynamicsCompressor()
+  const limiter = (limiterNode = ctx.createDynamicsCompressor())
   Object.entries({ threshold: -9, knee: 6, ratio: 16, attack: 0.002, release: 0.14 }).forEach(([k, v]) => (limiter[k].value = v))
   master.connect(limiter).connect(ctx.destination)
   world = ctx.createBiquadFilter()
@@ -403,5 +404,18 @@ export function unlock() {
 export function installAudio() {
   for (const e of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(e, unlock, { capture: true, passive: true })
   document.addEventListener('visibilitychange', () => setPaused('hidden', document.hidden))
+}
+// Development: loudest sample right now, after the limiter (1 = clipping).
+let meterNode = null
+export function meter() {
+  if (!ctx) return 0
+  if (!meterNode) {
+    meterNode = ctx.createAnalyser()
+    meterNode.fftSize = 2048
+    limiterNode.connect(meterNode)
+  }
+  const d = new Float32Array(2048)
+  meterNode.getFloatTimeDomainData(d)
+  return d.reduce((m, v) => Math.max(m, Math.abs(v)), 0)
 }
 export const audioDebug = () => ({ state: ctx?.state, active, pooled: channels.length, track: track?.name, pauses: [...pauses], built: buffers.size })

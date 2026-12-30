@@ -101,7 +101,7 @@ export class FightCamera {
       // Fit both fighters plus a margin into the width that is left.
       const half = Math.tan((fov * Math.PI) / 360) * cam.aspect
       const need = (Math.max(gap, 1.2) / 2 + (portrait ? 0.62 : 1.15)) / half
-      const wantDist = clamp(need, portrait ? 4.2 : 4.4, 9)
+      const wantDist = clamp(need, portrait ? 4.2 : 4.9, 9)
       if (this.first) {
         this.angle = want
         this.mid.set(mx, 0, mz)
