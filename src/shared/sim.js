@@ -56,7 +56,7 @@ function newFighter(side, mods) {
     buf: 0, bufT: 0,
     combo: 0, comboT: 0,
     rocked: 0, rockedOnce: 0,
-    kd: 0, up: 0,
+    kd: 0, up: 0, safe: 0, // safe: ticks in which nothing can hurt them (after a revive)
     grace: 0, pend: null, // lag compensation, see `contact`
     mods: { ...NO_MODS, ...mods },
     s: { thrown: 0, landed: 0, dmg: 0, taken: 0, kd: 0, counters: 0, perfect: 0, blocked: 0, rocked: 0, best: 0, zones: [0, 0, 0] },
@@ -146,6 +146,7 @@ export function step(s, inA, inB) {
 function control(s, i, input, ev) {
   const f = s.f[i]
   f.t++
+  if (f.safe > 0) f.safe--
   if (f.rocked > 0) f.rocked--
   if (f.comboT > 0 && --f.comboT === 0) f.combo = 0
   if (f.staT > 0) f.staT--
@@ -233,7 +234,7 @@ function strike(s, i, ev) {
   const dz = o.z - f.z
   const d = sqrt(dx * dx + dz * dz) || 1e-6
   if (d > m.range || (dx * f.fx + dz * f.fz) / d < m.arc) return
-  if (o.st === DOWN || o.st === RISING || o.st === OUT) return
+  if (o.st === DOWN || o.st === RISING || o.st === OUT || o.safe > 0) return
   f.hit = 1
   const counter = o.st === ATTACK && o.hit !== 1
   if (o.grace > 0 && !guards(o, m.zone)) f.pend = { m: f.move, power: f.power, counter, left: o.grace, id: f.atk }
@@ -522,6 +523,7 @@ function revive(s, ev) {
   f.hp = f.hp.map((h) => max(h, 45))
   f.sta = 100
   f.rocked = 0
+  f.safe = 90
   setState(f, RISING, 26)
   s.phase = 'fight'
   s.clock = max(s.clock, 5 * TICK_RATE)

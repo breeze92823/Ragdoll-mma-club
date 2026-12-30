@@ -126,6 +126,7 @@ export class Show {
     for (const f of [A, B, this.referee]) {
       f.reset()
       f.y = 0
+      f.setVisible(true) // the show may have been skipped while someone was off screen
     }
     this.referee.x = 0
     this.referee.z = -2.4
@@ -259,7 +260,7 @@ export class Show {
     this.cam.shot({ time: 2, fn: (u, p, l) => {
       p.set(f.x - s * 3.4, FLOOR + 0.75, 0.9 - u * 0.5)
       l.set(f.x, FLOOR + 1.25, 0)
-      return 42
+      return this.stage.camera.aspect < 0.9 ? 68 : 42
     } })
     await this.wait(2)
     // Past the crowd, side on.
@@ -267,7 +268,7 @@ export class Show {
     this.cam.shot({ time: 2.2, fn: (u, p, l) => {
       p.set(f.x - s * (2.1 - u * 0.6), FLOOR + 1.35, 1.75)
       l.set(f.x, FLOOR + 1.3, 0)
-      return 46
+      return this.stage.camera.aspect < 0.9 ? 70 : 46
     } })
     await this.wait(2.1)
     this.each = null
@@ -327,6 +328,7 @@ export class Show {
     if (this.skipped) return
     const f = this.fighters[i]
     const s = i ? 1 : -1
+    const tall = this.stage.camera.aspect < 0.9
     this.referee.setVisible(false)
     this.fighters[1 - i].setVisible(false)
     f.setVisible(true)
@@ -335,7 +337,7 @@ export class Show {
     this.cards.strap(m.people[i], i)
     this.arena.crowd(1)
     audio.play('cheer', { gain: 0.7 })
-    this.cam.shot({ time: 1.6, ease: false, from: { p: [s * 1.4, 0.75, 2.7], l: [s * 1.9, 1.25, 0], fov: 46 }, to: { p: [s * 1.5, 0.75, 2.35], l: [s * 1.9, 1.3, 0], fov: 46 } })
+    this.cam.shot({ time: 1.6, ease: false, from: { p: [s * 1.4, 0.75, 2.7], l: [s * 1.9, 1.25, 0], fov: tall ? 66 : 46 }, to: { p: [s * 1.5, 0.75, 2.35], l: [s * 1.9, 1.3, 0], fov: tall ? 66 : 46 } })
     await this.wait(1.4)
     this.fighters[1 - i].setVisible(true)
   }

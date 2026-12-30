@@ -2,6 +2,7 @@
 // here may throw when the SDK is missing: a blocked sdk.bloxity.io leaves the
 // game fully playable on the default avatar and keyboard controls.
 // Docs: https://docs.bloxity.io/#html5
+import * as THREE from 'three'
 import { GAME_SLUG, GAME_TITLE, SETTINGS, DEV_MODE, coerceSetting } from './config.js'
 
 export function sdk() {
@@ -261,6 +262,42 @@ export function getSkinTextureUrl() {
   }
 }
 
+export function getToken() {
+  try {
+    return sdk()?.auth?.getToken?.() ?? null
+  } catch {
+    return null
+  }
+}
+export function apiUrl() {
+  try {
+    return sdk()?.environment?.()?.apiUrl || 'https://api.bloxity.io'
+  } catch {
+    return 'https://api.bloxity.io'
+  }
+}
+// Names the whole worn outfit, proportions included ('' = unknown).
+export function getOutfitKey() {
+  try {
+    const key = authState.user ? sdk()?.avatar?.getOutfitKey?.() : ''
+    return typeof key === 'string' && key.length <= 300 ? key : ''
+  } catch {
+    return ''
+  }
+}
+// Bloxity's own dressing kit. null = off, unknown outfit or a custom character: the caller falls
+// back to avatar/loader.js.
+export async function dress(options) {
+  try {
+    const kit = sdk()?.character
+    if (!kit?.canDress?.(options.outfitKey)) return null
+    return (await kit.dress(options)) ?? null
+  } catch (err) {
+    console.warn('[bloxity] dress failed', err)
+    return null
+  }
+}
+
 export const canCustomize = () => typeof sdk()?.avatar?.toggleCustomizer === 'function'
 
 // Opens / closes the portal's avatar editor; edits come back through onAvatarChanged.
@@ -327,6 +364,46 @@ export async function locateRoom(id) {
 export function updateRoom(roomId) {
   try {
     sdk()?.game?.updateRoom?.(roomId)
+  } catch {
+    // Ignore.
+  }
+}
+
+// Friend toasts: `joined` = they came in while we were here.
+export function playerSeen(username, joined) {
+  try {
+    const g = sdk()?.game
+    if (joined) g?.playerJoined?.(username)
+    else g?.playerInRoom?.(username)
+  } catch {
+    // Ignore.
+  }
+}
+export function setRoomPlayers(names) {
+  try {
+    sdk()?.game?.setRoomPlayers?.(names)
+  } catch {
+    // Ignore.
+  }
+}
+
+// --- Chat bubbles (Bloxity draws the chat box itself) ---
+export function onChat(fn) {
+  try {
+    return sdk()?.chat?.onMessage?.((m) => {
+      try {
+        fn({ ...m, userId: String(m.userId ?? '').replace(/^legion_/, ''), short: sdk().chat.bubbleText(m) })
+      } catch (err) {
+        console.warn('[bloxity] chat handler failed', err)
+      }
+    })
+  } catch {
+    return undefined
+  }
+}
+export function bubble(target, text, height) {
+  try {
+    sdk()?.chat?.attachBubble?.(THREE, target, text, { height, scale: 0.42 })
   } catch {
     // Ignore.
   }

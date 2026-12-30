@@ -146,8 +146,11 @@ export async function loadBaseCharacter() {
     })
     root.animations = gltf.animations || []
     root.nodes = {}
+    root.bind = {} // bind rotations, for emotes and walks (avatar/clips.js)
     root.traverse((o) => {
-      if (o.name) root.nodes[o.name] = o
+      if (!o.name) return
+      root.nodes[o.name] = o
+      root.bind[o.name] = o.quaternion.clone()
     })
     root.scale.setScalar(PLAYER_DIMS.height / RIG_HEIGHT)
     return root

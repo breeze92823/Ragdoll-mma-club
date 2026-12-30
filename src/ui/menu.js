@@ -42,9 +42,9 @@ export class Menu {
       b.append(this.dots[id])
       this.rail.append(b)
     }
-    this.go = el('div', 'go')
+    this.go = el('div', 'start')
     this.fightBtn = button('Fight', 'gold big fight', () => this.on.fight())
-    this.sub = el('div', 'go-sub')
+    this.sub = el('div', 'start-sub')
     this.go.append(this.sub, this.fightBtn)
     this.saveNote = el('div', 'save-note')
     this.action = button('', 'action hidden', () => this.on.action?.())

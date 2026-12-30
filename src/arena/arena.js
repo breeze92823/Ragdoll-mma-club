@@ -215,9 +215,10 @@ export function createArena(renderer) {
   // Corner stools, outside the fence.
   for (const s of [-1, 1]) {
     const m = s < 0 ? pads.r : pads.b
-    add(new CylinderGeometry(0.24, 0.24, 0.1, 14), m, s * 5.95, 0.55, 1.5)
-    add(new CylinderGeometry(0.04, 0.16, 0.5, 8), steel, s * 5.95, 0.25, 1.5)
-    add(new CylinderGeometry(0.13, 0.11, 0.26, 10), steel, s * 6.1, 0.13, 0.95)
+    // On the hall floor beside the steps: the camera never gets down there.
+    add(new CylinderGeometry(0.24, 0.24, 0.1, 14), m, s * 8, FLOOR + 0.55, 1.7)
+    add(new CylinderGeometry(0.04, 0.16, 0.5, 8), steel, s * 8, FLOOR + 0.25, 1.7)
+    add(new CylinderGeometry(0.13, 0.11, 0.26, 10), steel, s * 8.1, FLOOR + 0.13, 1.2)
   }
 
   // --- Hall floor, stands, tunnels ---

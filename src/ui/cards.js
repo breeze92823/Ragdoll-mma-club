@@ -65,7 +65,7 @@ export class Cards {
   }
   replayBars() {
     this.clear()
-    this.add('bars', '<span>REPLAY</span>')
+    this.add('letterbox', '<span>REPLAY</span>')
   }
   winner(p, corner, method) {
     this.clear()

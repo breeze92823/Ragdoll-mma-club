@@ -19,7 +19,12 @@ function apply() {
   layout.compact = !layout.portrait && h < 520
   layout.top = bottomOver(w * 0.36, w * 0.64)
   layout.topAll = bottomOver(0, w)
+  // Dialogs sit beside Bloxity's corner when there is room for them, otherwise below it.
+  const right = areas.reduce((m, a) => (a.width && a.height && a.left < w / 2 ? Math.max(m, a.left + a.width) : m), 0)
+  const beside = w - right >= 440 && !layout.portrait
   const s = document.documentElement.style
+  s.setProperty('--dlg-l', `${beside ? Math.round(right) + 8 : 8}px`)
+  s.setProperty('--dlg-t', `${beside ? 8 : Math.round(layout.topAll) + 6}px`)
   s.setProperty('--top', `${Math.round(layout.top)}px`)
   s.setProperty('--top-all', `${Math.round(layout.topAll)}px`)
   s.setProperty('--left-top', `${Math.round(bottomOver(0, w * 0.33))}px`)

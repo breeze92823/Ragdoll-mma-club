@@ -15,7 +15,7 @@ import { Lobby } from './lobby.js'
 import { Show } from './show.js'
 import { store } from './store.js'
 import { LADDER, ladderAt } from './shared/ladder.js'
-import { gearLook, item, modsFor } from './shared/economy.js'
+import { item, modsFor } from './shared/economy.js'
 import { JAB } from './shared/moves.js'
 import { botFor } from './shared/replay.js'
 import { Hud } from './ui/hud.js'
@@ -25,6 +25,8 @@ import { button, el } from './ui/dom.js'
 import { createFightTouch } from './ui/fightTouch.js'
 import { installLayout, layout, onLayout } from './ui/layout.js'
 import { installTouch } from './touch.js'
+import { gearFor } from './people.js'
+import { installOnline } from './online.js'
 import './ui/ui.css'
 
 // Moves the player between the three places: title, gym lobby and arena.
@@ -73,7 +75,7 @@ export function createGame(stage) {
 
   // How a person looks in a match: name, picture, body, gear and bought effects.
   const fxOf = (gear) => ({ ko: item(gear.ko), walkout: item(gear.walkout)?.fx ? item(gear.walkout) : null, pose: item(gear.pose)?.pose })
-  const me = () => ({ name: bloxity.displayName() === 'Offline' ? 'You' : bloxity.displayName(), pfp: bloxity.getPfp(), look: myLook(), gear: store.profile.gear, colors: gearLook(store.profile.gear), fx: fxOf(store.profile.gear), profile: store.profile })
+  const me = () => ({ name: bloxity.displayName() === 'Offline' ? 'You' : bloxity.displayName(), pfp: bloxity.getPfp(), look: myLook(), gear: store.profile.gear, colors: gearFor(store.profile.gear, 0), fx: fxOf(store.profile.gear), profile: store.profile })
   const foeOf = (step) => {
     const f = ladderAt(step)
     return { name: f.name, nick: f.nick, bot: true, fighter: f, cast: f.id, colors: gearOf(f.id), fx: { ko: null, walkout: step % 5 === 4 ? { fx: 'fire', color: '#ff6a1f' } : { fx: 'sparks', color: '#ffc46a' }, pose: ['RAISE_R', 'TAUNT', 'FLEX', 'BOTH_UP'][step % 4] } }
@@ -239,5 +241,6 @@ export function createGame(stage) {
       await new Promise((r) => setTimeout(r, 0))
     },
   }
+  installOnline(game, ui)
   return game
 }
