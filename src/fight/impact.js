@@ -151,7 +151,8 @@ export class Effects {
     t.hist.unshift(t.hist.pop().copy(p))
   }
 
-  update(dt, camera) {
+  // Particles and trails follow slow motion; flashes and rings do not, or they would hide it.
+  update(dt, camera, real = dt) {
     for (let i = 0; i < MAX; i++) {
       if (this.life[i] <= 0) continue
       this.life[i] -= dt
@@ -176,7 +177,7 @@ export class Effects {
     for (const a of ['position', 'tint', 'size']) this.geo.attributes[a].needsUpdate = true
     for (const f of this.flashes) {
       if (!f.s.visible) continue
-      f.t += dt
+      f.t += real
       const u = f.t / f.len
       if (u >= 1) f.s.visible = false
       else {
@@ -186,7 +187,7 @@ export class Effects {
     }
     for (const r of this.rings) {
       if (!r.m.visible) continue
-      r.t += dt
+      r.t += real
       const u = r.t / r.len
       if (u >= 1) r.m.visible = false
       else {

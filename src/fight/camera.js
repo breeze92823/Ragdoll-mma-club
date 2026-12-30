@@ -26,6 +26,7 @@ export class FightCamera {
     this.look = new Vector3()
     this.first = true
     this.floorY = 0
+    this.ends = [{ x: 0, z: 0 }, { x: 0, z: 0 }]
     this.safe = { top: 0, bottom: 0 } // fractions of the screen taken by the HUD
   }
 
@@ -51,7 +52,13 @@ export class FightCamera {
     this.first = true
   }
 
-  update(dt, a, b, flip = 1) {
+  update(dt, fa, fb, flip = 1) {
+    const a = this.ends[0]
+    const b = this.ends[1]
+    a.x = fa.cx
+    a.z = fa.cz
+    b.x = fb.cx
+    b.z = fb.cz
     const cam = this.camera
     this.time += dt
     // springs
@@ -87,12 +94,13 @@ export class FightCamera {
       // `flip` keeps the local player on the left of the screen.
       let want = Math.atan2(dx * flip, dz * flip) - Math.PI / 2
       want -= 0.16 // slightly off the exact side
+      if (gap < 0.7) want = this.angle // lying on top of each other: hold still
       let diff = Math.atan2(Math.sin(want - this.angle), Math.cos(want - this.angle))
       const mx = (a.x + b.x) / 2
       const mz = (a.z + b.z) / 2
       // Fit both fighters plus a margin into the width that is left.
       const half = Math.tan((fov * Math.PI) / 360) * cam.aspect
-      const need = (gap / 2 + (portrait ? 0.62 : 1.15)) / half
+      const need = (Math.max(gap, 1.2) / 2 + (portrait ? 0.62 : 1.15)) / half
       const wantDist = clamp(need, portrait ? 4.2 : 4.4, 9)
       if (this.first) {
         this.angle = want

@@ -1,4 +1,7 @@
-import { buildDefaultCharacter, loadBaseCharacter } from './avatar/character.js'
+import { buildDefaultCharacter } from './avatar/character.js'
+import { buildCastMember, gearOf } from './fight/cast.js'
+import { Referee } from './fight/referee.js'
+import { LADDER } from './shared/ladder.js'
 import * as audio from './audio.js'
 import { createArena } from './arena/arena.js'
 import { Fighter } from './fight/fighter.js'
@@ -24,19 +27,22 @@ export function createGame(stage) {
   const fighters = [new Fighter(arena.scene, 0), new Fighter(arena.scene, 1)]
   fighters[0].setCharacter(buildDefaultCharacter(), DEFAULT_GEAR.red)
   fighters[1].setCharacter(buildDefaultCharacter(), DEFAULT_GEAR.blue)
+  const referee = new Referee(arena.scene)
+  referee.setCharacter(buildDefaultCharacter(), null)
   let fight = null
+  let n = 0
   stage.setScene(arena.scene)
 
-  function start(bot = { style: 'pressure', level: 0.35 }) {
+  async function start(id = LADDER[n++ % LADDER.length].id) {
+    const foe = LADDER.find((f) => f.id === id)
+    fighters[1].setCharacter(await buildCastMember(id), gearOf(id))
+    const bot = foe
     ui.querySelector('.again')?.remove()
-    for (const f of fighters) {
-      f.override = null
-      f.healBruises()
-    }
+    for (const f of fighters) f.reset()
     effects.clear()
     const session = new LocalSession({ seed: (Math.random() * 1e9) | 0, bot })
-    fight = new Fight({ session, fighters, effects, camera: cam, hud })
-    hud.show(['You', 'Rival'], 0, [false, true])
+    fight = new Fight({ session, fighters, effects, camera: cam, hud, referee })
+    hud.show(['You', foe.name], 0, [false, true])
     hud.message('ROUND 1', 'gold')
     setFightControls(true)
     audio.music('fight')
@@ -48,10 +54,12 @@ export function createGame(stage) {
     },
     start,
     fighters,
+    referee,
     cam,
     async load() {
-      for (const f of fighters) f.setCharacter(await loadBaseCharacter(), DEFAULT_GEAR[f.corner ? 'blue' : 'red'])
-      start()
+      fighters[0].setCharacter(await buildCastMember('rookie'), DEFAULT_GEAR.red)
+      referee.setCharacter(await buildCastMember('referee'), null)
+      await start()
     },
     update(dt) {
       fight?.update(dt)

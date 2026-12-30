@@ -1,10 +1,11 @@
-import { Group, Mesh, MeshBasicMaterial, SphereGeometry, Vector3 } from 'three'
-import { PoseBuffer, PlayerRig, BONE_INDEX } from '../avatar/rig.js'
+import { Group, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, Vector3 } from 'three'
+import { BONE_NAMES, PoseBuffer, PlayerRig } from '../avatar/rig.js'
 import { makeAnimator } from '../avatar/animator.js'
 import { ATTACK, BLOCK, DOWN, HURT, OUT, RISING } from '../shared/sim.js'
 import { BODY, HEAD, LEGS, MOVES } from '../shared/moves.js'
 import { Gear } from './gear.js'
 import { solveLimb } from './ik.js'
+import { Ragdoll } from './ragdoll.js'
 import * as P from './poses.js'
 
 // One fighter on screen. It never decides anything: it is given the combat state each frame
@@ -26,6 +27,7 @@ const BRUISES = [
 const bruiseGeo = new SphereGeometry(1, 10, 6)
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), pole = new Vector3()
 
+const tmpQ = new Quaternion()
 const root = (f, limb) => f.root.nodes[`${limb}1`]
 
 export class Fighter {
@@ -73,7 +75,7 @@ export class Fighter {
     this.group.updateMatrixWorld(true)
     this.animator = makeAnimator(root) // binds in the bind pose, like PlayerRig below
     this.rig = new PlayerRig(root)
-    this.gear = new Gear(root, this.scene, colors)
+    this.gear = colors ? new Gear(root, this.scene, colors) : null
     this.bruises = BRUISES.map(([zone, bone, at, size]) => {
       const mat = new MeshBasicMaterial({ color: zone === HEAD ? '#7a2a55' : '#a03838', transparent: true, opacity: 0, depthWrite: false })
       const m = new Mesh(bruiseGeo, mat)
@@ -120,6 +122,14 @@ export class Fighter {
   fist(limb, out) {
     const n = this.root.nodes
     return out.setFromMatrixPosition((n[`${limb}2_leaf`] ?? n[`${limb}1`]).matrixWorld)
+  }
+
+  // Where the body really is, for the camera: a ragdoll can lie far from the fighter's place.
+  get cx() {
+    return this.override instanceof Ragdoll && !this.override.dead ? this.override.position.x : this.x
+  }
+  get cz() {
+    return this.override instanceof Ragdoll && !this.override.dead ? this.override.position.z : this.z
   }
 
   setView(v) {
@@ -187,6 +197,36 @@ export class Fighter {
     for (const b of this.bruises ?? []) b.level = 0
   }
 
+  // Knocked down or out: the bones belong to a ragdoll until `stand` or `reset`.
+  fall(e, power) {
+    if (!this.root) return
+    this.override?.dispose?.()
+    const strength = power * (0.75 + Math.min(1, (e.dmg ?? 6) / 14) * 0.55) * (this.launchPower ?? 1)
+    this.override = new Ragdoll(this, { nx: e.nx ?? -this.fx, nz: e.nz ?? -this.fz, power: strength, zone: e.zone ?? HEAD }, this.onSlam)
+  }
+  // Back to animation: remember where every bone is and blend out of it.
+  stand() {
+    if (!(this.override instanceof Ragdoll)) return
+    const n = this.root.nodes
+    this.wake = { t: 0, bones: BONE_NAMES.filter((b) => n[b]).map((b) => ({ bone: n[b], q: n[b].quaternion.clone(), p: b === 'Rig1' ? n[b].position.clone() : null })) }
+    this.override.dispose()
+    this.override = null
+    this.smooth.copyFrom(P.KNEEL)
+  }
+  reset() {
+    this.override?.dispose?.()
+    this.override = null
+    this.wake = null
+    this.view = null
+    this.script = null
+    this.walkSpeed = 0
+    this.freeze = this.shake = this.strikeW = this.lift = this.lunge = 0
+    for (const s of Object.values(this.springs)) s.x = s.v = 0
+    const rig = this.root?.nodes.Rig1
+    rig?.position.set(0, 0, 0)
+    this.healBruises()
+  }
+
   place(x, z, fx, fz) {
     this.x = x
     this.z = z
@@ -210,7 +250,7 @@ export class Fighter {
     if (this.override) {
       if (this.override.update(dt, this)) {
         this.group.updateMatrixWorld(true)
-        this.gear.follow()
+        this.gear?.follow()
         return
       }
       this.override = null
@@ -394,9 +434,19 @@ export class Fighter {
       root(this, this.stretched).scale.y = this.limbScale[this.stretched]
       this.stretched = null
     }
+    if (this.wake) {
+      const w = this.wake
+      w.t += dt
+      const u = ease(clamp(w.t / 0.75))
+      for (const b of w.bones) {
+        b.bone.quaternion.copy(tmpQ.copy(b.q).slerp(b.bone.quaternion, u))
+        if (b.p) b.bone.position.copy(b.p).multiplyScalar(1 - u)
+      }
+      if (u >= 1) this.wake = null
+    }
     g.updateMatrixWorld(true)
     if (this.strikeW > 0.02 && foe?.root) this.reach()
-    this.gear.follow()
+    this.gear?.follow()
   }
 
   reach() {
@@ -425,9 +475,9 @@ export class Fighter {
   }
 
   dispose() {
+    this.override?.dispose?.()
     this.gear?.dispose()
     this.group.removeFromParent()
     for (const b of this.bruises ?? []) b.mesh.material.dispose()
   }
 }
-export { BONE_INDEX }

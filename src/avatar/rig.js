@@ -71,12 +71,16 @@ export class PoseBuffer {
 export class PlayerRig {
   constructor(root) {
     this.bindings = []
+    this.rest = {} // bone -> its own bind rotation
+    this.reference = {} // bone -> bind rotation in character space (for ragdolls)
     root.updateMatrixWorld(true)
     const referenceInverse = root.getWorldQuaternion(new Quaternion()).invert()
     for (const name of BONE_NAMES) {
       const bone = root.nodes?.[name]
       if (!bone) continue
       const parentWorld = bone.parent ? bone.parent.getWorldQuaternion(new Quaternion()) : new Quaternion()
+      this.rest[name] = bone.quaternion.clone()
+      this.reference[name] = referenceInverse.clone().multiply(bone.getWorldQuaternion(new Quaternion()))
       // Character space -> this bone's parent space.
       const toParent = referenceInverse.clone().multiply(parentWorld).invert()
       this.bindings.push({

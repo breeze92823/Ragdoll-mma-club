@@ -4,11 +4,14 @@ import { BODY, CROSS, HEAD, HEAD_KICK, JAB, LEGS, TICK_RATE } from '../shared/mo
 import * as audio from '../audio.js'
 import { readInput } from './controls.js'
 import { motionScale } from './camera.js'
+import { nextRagdollFrame } from './ragdoll.js'
 
 // Runs one fight on screen: takes events from the session and turns each into the full set of
 // effects (freeze, flash, sweat, sound, camera, reaction, pop-up, vibration). All of it is scaled
 // by strength, and none of it touches the rules or their timing.
 const p = new Vector3()
+const mid = { x: 0, z: 0 }
+const lying = { x: 0, z: 0 }
 const LIMB_COLORS = ['#ff6a4a', '#6aa2ff']
 const vibrate = (ms) => {
   try {
@@ -20,8 +23,8 @@ const vibrate = (ms) => {
 
 export class Fight {
   // hooks: { onEvent(e), crowd(level), onOver(result) }
-  constructor({ session, fighters, effects, camera, hud, hooks = {}, spectator = false }) {
-    Object.assign(this, { session, fighters, effects, cam: camera, hud, hooks, spectator })
+  constructor({ session, fighters, effects, camera, hud, referee = null, hooks = {}, spectator = false }) {
+    Object.assign(this, { session, fighters, effects, cam: camera, hud, referee, hooks, spectator })
     this.slow = 1
     this.slowT = 0
     this.heart = 0
@@ -29,6 +32,7 @@ export class Fight {
     this.koT = -1
     this.stats = { counters: 0 }
     for (const f of fighters) {
+      f.onSlam = (x, z, speed) => this.slam(x, z, speed)
       f.view = session.view(session.state, f.corner)
       f.onStep = () => audio.play('step')
     }
@@ -45,16 +49,26 @@ export class Fight {
     const s = this.session
     const read = this.spectator ? null : () => readInput(this.cam.angle)
     for (const e of s.update(realDt, read)) this.on(e)
+    nextRagdollFrame()
     const [a, b] = this.fighters
-    a.setView(s.view(s.state, 0))
-    b.setView(s.view(s.state, 1))
+    if (!(this.overT > 0.35)) {
+      a.setView(s.view(s.state, 0))
+      b.setView(s.view(s.state, 1))
+    }
     a.update(dt, b)
     b.update(dt, a)
     for (const f of this.fighters) {
       if (f.strikeW > 0.35) this.effects.trail(f.corner, f.fist(f.limb, p), f.strikeW, LIMB_COLORS[f.corner])
       else this.effects.trail(f.corner, f.fist(f.limb ?? 'ArmL', p), 0)
     }
-    this.effects.update(dt, this.cam.camera)
+    if (s.state.phase === 'over') {
+      // The rules have stopped: the winner relaxes, the loser is a ragdoll.
+      this.overT = (this.overT ?? 0) + dt
+      const w = s.state.result.winner
+      if (this.overT > 0.35) this.fighters.forEach((f, i) => (i === w || w < 0 || s.state.result.method === 'DEC' || s.state.result.method === 'FORFEIT') && f.view && (f.view = null))
+    } else this.overT = 0
+    this.referee?.direct(dt, this.focus(), this.cam.angle, s.state.phase === 'count' ? 'count' : s.state.phase === 'over' ? 'stop' : 'watch', this.downAt())
+    this.effects.update(dt, this.cam.camera, realDt)
     this.cam.update(realDt, a, b, s.me === 1 ? -1 : 1)
     this.hud.update(s.state, realDt)
     if (this.heart > 0) {
@@ -72,6 +86,19 @@ export class Fight {
     }
   }
 
+  focus() {
+    const [a, b] = this.fighters
+    mid.x = (a.cx + b.cx) / 2
+    mid.z = (a.cz + b.cz) / 2
+    return mid
+  }
+  downAt() {
+    const f = this.fighters[this.session.state.down]
+    if (!f) return null
+    lying.x = f.cx
+    lying.z = f.cz
+    return lying
+  }
   panOf(i) {
     return i === this.session.me ? -0.25 : 0.25
   }
@@ -142,7 +169,6 @@ export class Fight {
         const d = this.fighters[e.i]
         d.fall?.(e, 0.62)
         audio.play('ooh')
-        audio.play('slam', { delay: 0.32 })
         hud.pop(1 - e.i, 'KNOCKDOWN!', 'counter')
         this.hooks.crowd?.(1)
         audio.duck(3, 0.35)
@@ -170,7 +196,6 @@ export class Fight {
         this.hooks.crowd?.(0.3)
         break
       case 'reset':
-        this.fighters[e.i].override = null
         break
       case 'finish':
         this.finish(e)
@@ -222,6 +247,18 @@ export class Fight {
       audio.play('rocked')
     }
     this.hooks.crowd?.(0.45 + power * 0.4)
+  }
+
+  // A body hits the canvas.
+  slam(x, z, speed) {
+    const k = Math.min(1.4, speed / 4)
+    audio.play('slam', { gain: 0.5 + k * 0.5 })
+    this.effects.dust(x, z, 30 * k)
+    p.set(x, 0.04, z)
+    this.effects.ring(p, 1.6 * k + 0.6, '#ffffff', 0.4, true)
+    this.cam.shake(0.05 * k, 0.35)
+    vibrate(50)
+    this.hooks.slam?.(k)
   }
 
   // The knockout: long freeze, slow motion, the world goes quiet, then the crowd erupts.
