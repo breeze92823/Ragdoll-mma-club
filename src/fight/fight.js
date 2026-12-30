@@ -8,11 +8,13 @@ import { nextRagdollFrame } from './ragdoll.js'
 
 // Runs one fight on screen: takes events from the session and turns each into the full set of
 // effects (freeze, flash, sweat, sound, camera, reaction, pop-up, vibration). All of it is scaled
-// by strength, and none of it touches the rules or their timing.
+// by strength, and none of it touches the rules or their timing. The hit freeze is part of the rules
+// (`e.stop` ticks, the same for both players); here the bodies only hold their pose for as long.
 const p = new Vector3()
 const mid = { x: 0, z: 0 }
 const lying = { x: 0, z: 0 }
 const LIMB_COLORS = ['#ff6a4a', '#6aa2ff']
+const frozenFor = (e) => (e.stop ?? 0) / TICK_RATE
 const vibrate = (ms) => {
   try {
     if (navigator.userActivation?.hasBeenActive ?? true) navigator.vibrate?.(ms)
@@ -136,7 +138,7 @@ export class Fight {
         att.connect(e.m, def)
         att.fist(att.limb ?? 'ArmL', p)
         def.react({ ...e, zone: HEAD, power }, true)
-        att.freeze = def.freeze = 0.03
+        att.freeze = def.freeze = frozenFor(e)
         audio.play('block', { gain: 0.6 + power * 0.6, rate: 1.15 - power * 0.3, pan: this.panOf(1 - e.i) })
         effects.sparks(p, '#cfd6e6', 5 + 8 * power, 2.2, 0.035, 0.25)
         this.cam.punch(att.fx, att.fz, power * 0.3)
@@ -147,7 +149,7 @@ export class Fight {
         const d = this.fighters[e.i]
         d.fist('ArmL', p)
         this.fighters[1 - e.i].kick('bodyX', -9)
-        d.freeze = this.fighters[1 - e.i].freeze = 0.09
+        d.freeze = this.fighters[1 - e.i].freeze = frozenFor(e)
         audio.play('perfect')
         audio.play('block')
         effects.flash(p, 1.2, '#8beaff', 0.2)
@@ -161,7 +163,7 @@ export class Fight {
       case 'guardBreak':
         att.fist(att.limb ?? 'ArmR', p)
         def.react({ ...e, zone: HEAD, power: 0.9 }, false)
-        att.freeze = def.freeze = 0.1
+        att.freeze = def.freeze = frozenFor(e)
         audio.play('guardBreak')
         effects.flash(p, 1.3, '#ffb3a0', 0.18)
         effects.sparks(p, '#ffd9c9', 30, 5, 0.05, 0.45)
@@ -222,8 +224,7 @@ export class Fight {
     p.z += (att.z + att.fz * att.lunge - p.z) * 0.22
     if (e.zone === HEAD) p.y += 0.05
 
-    // Freeze both fighters for 40 to 120 ms; the rules keep running underneath.
-    att.freeze = def.freeze = Math.min(0.12, 0.04 + 0.07 * power)
+    att.freeze = def.freeze = frozenFor(e)
     def.react(e, false)
     if (!this.replay) def.bruise(e.zone, this.session.state.f[def.corner].hp[e.zone])
 

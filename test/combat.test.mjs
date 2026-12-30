@@ -114,6 +114,133 @@ test('a defender with lag can still block inside the grace window', () => {
   const ev = run(s, 20, once(M.CROSS), (i) => I(0, i >= 7 ? 1 : 0))
   assert.ok(!kinds(ev).includes('hit'), kinds(ev).join())
 })
+// Presses each strike the moment the one before has landed, against a victim who holds the right guard
+// from the first hit on.
+function string(list, gap, opts = {}) {
+  const s = started(gap)
+  const hits = []
+  let n = 0
+  for (let t = 0; t < 130; t++) {
+    const press = n < list.length && (n === 0 || hits.length >= n) ? list[n++] : 0
+    const zone = M.MOVES[list[Math.min(hits.length, list.length - 1)]].zone
+    const guard = hits.length && !opts.idle ? (zone ? 2 : 1) : 0
+    for (const e of S.step(s, I(press), I(0, guard))) if (['hit', 'blocked', 'perfect', 'miss'].includes(e.k)) hits.push(e.k)
+  }
+  return hits
+}
+test('basic combos connect from any normal range, even against a held guard', () => {
+  const { JAB, CROSS, HEAD_KICK, BODY_KICK, LEG_KICK } = M
+  for (const list of [[JAB, JAB], [JAB, CROSS], [JAB, BODY_KICK], [JAB, LEG_KICK], [CROSS, HEAD_KICK], [LEG_KICK, CROSS], [JAB, CROSS, BODY_KICK], [JAB, CROSS, HEAD_KICK]])
+    for (const gap of [1.2, 1.5, 1.8, 1.9]) assert.deepEqual(string(list, gap), list.map(() => 'hit'), `${list} at ${gap}`)
+})
+test('nobody can be locked in place: a held guard always ends a string', () => {
+  let seed = 11
+  const rand = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0), seed / 4294967296)
+  let worst = 0
+  for (let k = 0; k < 300; k++) {
+    const s = started(1.3)
+    let row = 0
+    for (let t = 0; t < 400 && s.phase === 'fight'; t++) {
+      for (const f of s.f) f.hp = [100, 100, 100]
+      s.f[0].sta = 100
+      s.f[1].rocked = 0
+      const press = rand() < 0.4 ? 1 + Math.floor(rand() * 5) : 0
+      const zone = s.f[0].st === S.ATTACK ? M.MOVES[s.f[0].move].zone : 0
+      const before = s.f[1].st
+      for (const e of S.step(s, I(press, rand() < 0.3 ? 1 : 0, 1), I(0, row ? (zone ? 2 : 1) : 0))) if (e.k === 'hit') row = before === S.HURT ? row + 1 : 1
+      if (s.f[1].st !== S.HURT) row = 0
+      worst = Math.max(worst, row)
+    }
+  }
+  assert.ok(worst >= 3 && worst <= 5, String(worst))
+})
+test('a hit freezes both fighters and the clock, and presses made meanwhile count', () => {
+  const s = started()
+  while (!s.stop) S.step(s, I(s.f[0].st === S.ATTACK ? 0 : M.CROSS), I(0, 0, 1))
+  assert.equal(s.stop, M.MOVES[M.CROSS].stop)
+  const still = () => JSON.stringify([s.clock, ...s.f.map((f) => [f.x, f.z, f.t, f.st, f.kx])])
+  const before = still()
+  S.step(s, I(M.JAB), I(0, 0, 1))
+  while (s.stop) S.step(s, I(), I(0, 0, 1))
+  assert.equal(still(), before)
+  assert.ok(kinds(run(s, 12)).includes('hit'))
+})
+test('knockback is spread over several ticks, never one jump', () => {
+  for (let m = 1; m <= 5; m++) {
+    const s = started(1.4)
+    let most = 0
+    for (let t = 0; t < 40; t++) {
+      const x = s.f[1].x
+      S.step(s, I(t ? 0 : m), I())
+      most = Math.max(most, Math.abs(s.f[1].x - x))
+    }
+    assert.ok(most < 0.16, `${m}: ${most}`)
+  }
+})
+test('holding guard is never perfect, also through a combo; a fresh press is', () => {
+  for (const at of [0, 3]) {
+    const s = started()
+    const ev = run(s, 40, (i) => I(i === 6 ? M.JAB : i === 30 ? M.CROSS : 0), (i) => I(0, i >= at ? 1 : 0))
+    assert.ok(kinds(ev).includes('blocked') && !kinds(ev).includes('perfect'), kinds(ev).join())
+  }
+  const s = started()
+  const ev = run(s, 60, (i) => I(i === 0 ? M.JAB : i === 25 ? M.CROSS : 0), (i) => I(0, i >= 5 ? 1 : 0))
+  assert.ok(!kinds(ev).includes('perfect'), 'guard pressed while stunned and held')
+})
+test('two quick presses are both remembered, and being hit does not delete them', () => {
+  const s = started(1.3)
+  const ev = run(s, 40, (i) => I(i === 0 ? M.JAB : i === 1 ? M.CROSS : i === 2 ? M.BODY_KICK : 0))
+  assert.deepEqual(ev.filter((e) => e.k === 'hit').map((e) => e.m), [M.JAB, M.CROSS, M.BODY_KICK])
+  const h = started(1.3)
+  const got = run(h, 40, once(M.JAB), (i) => I(i === 1 ? M.HEAD_KICK : i === 2 ? M.CROSS : 0))
+  assert.deepEqual(got.filter((e) => e.k === 'swing' && e.i === 1).map((e) => e.m), [M.HEAD_KICK, M.CROSS])
+  // Guard pressed while stunned means: guard instead.
+  const g = started(1.3)
+  const none = run(g, 40, once(M.JAB), (i) => I(i === 1 ? M.HEAD_KICK : i === 2 ? M.CROSS : 0, i >= 8 ? 1 : 0))
+  assert.deepEqual(none.filter((e) => e.k === 'swing' && e.i === 1).map((e) => e.m), [M.HEAD_KICK])
+  assert.equal(g.f[1].st, S.BLOCK)
+})
+test('a landed strike goes straight into the guard; a missed jab recovers fast, a head kick does not', () => {
+  const guardAfter = (m, gap) => {
+    const s = started(gap)
+    S.step(s, I(m), I())
+    for (let t = 1; t < 60; t++) {
+      S.step(s, I(0, 1), I())
+      if (s.f[0].st === S.BLOCK) return t
+    }
+  }
+  assert.ok(guardAfter(M.CROSS, 1.3) <= M.MOVES[M.CROSS].windup + M.MOVES[M.CROSS].stop + M.RULES.cancel)
+  assert.ok(guardAfter(M.JAB, 3.4) <= 7)
+  assert.ok(guardAfter(M.HEAD_KICK, 3.4) >= 26)
+})
+test('a strike steps in for someone just out of reach, not across the cage', () => {
+  for (let m = 1; m <= 5; m++) {
+    assert.ok(kinds(run(started(M.MOVES[m].range + 0.3), 40, once(m))).includes('hit'), String(m))
+    assert.ok(kinds(run(started(M.MOVES[m].range + 0.7), 40, once(m))).includes('miss'), String(m))
+  }
+})
+test('mashing one strike loses to a mid-level bot, timed combos beat it', () => {
+  const styles = Object.keys(STYLES)
+  const rate = (pick) => {
+    let wins = 0
+    for (let k = 0; k < 40; k++) {
+      const s = S.createFight({ seed: k + 1 })
+      const bot = createBot({ style: styles[k % 4], level: 0.6, seed: k * 31 + 7 })
+      for (let t = 0; t < 9000 && s.phase !== 'over'; t++) {
+        const [f, o] = s.f
+        const d = Math.hypot(o.x - f.x, o.z - f.z)
+        const go = d > 1.4 ? 1 / d : 0
+        const press = s.phase === 'count' ? (t % 5 ? 0 : 1) : d < 1.8 ? pick(f, s, t) : 0
+        S.step(s, I(press, 0, (o.x - f.x) * go, (o.z - f.z) * go), think(bot, s, 1))
+      }
+      if (s.result?.winner === 0) wins++
+    }
+    return wins / 40
+  }
+  for (let m = 1; m <= 5; m++) assert.ok(rate((f, s, t) => (t % 5 ? 0 : m)) < 0.5, `only strike ${m}`)
+  const next = { [M.JAB]: M.CROSS, [M.CROSS]: M.HEAD_KICK }
+  assert.ok(rate((f) => (f.st === S.ATTACK ? (f.hit === 1 && !f.bufT && f.link < 3 ? next[f.move] ?? 0 : 0) : f.sta > 30 && !f.rest ? M.JAB : 0)) > 0.6)
+})
 test('same inputs, same fight; state survives JSON', () => {
   const play = (json) => {
     let s = S.createFight({ seed: 5 })

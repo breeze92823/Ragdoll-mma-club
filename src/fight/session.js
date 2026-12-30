@@ -15,6 +15,7 @@ export class Interpolated {
     this.alpha = 0
   }
   remember(s) {
+    this.held = s.stop > 0 // the coming tick is part of a hit freeze: no time passes in it
     for (let i = 0; i < 2; i++) for (const k of FIELDS) this.prev[i][k] = s.f[i][k]
   }
   view(s, i) {
@@ -27,7 +28,8 @@ export class Interpolated {
     v.fx /= l
     v.fz /= l
     v.st = f.st
-    v.t = Math.max(0, f.t - 1 + a)
+    v.t = this.held ? f.t : Math.max(0, f.t - 1 + a)
+    v.hit = f.hit
     v.dur = f.dur
     v.move = f.move
     v.slow = f.slow

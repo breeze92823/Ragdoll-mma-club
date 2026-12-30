@@ -1,6 +1,6 @@
 // The knockout replay: the last seconds of the picture (not the rules) in a fixed ring of frames.
 const FRAMES = 200
-const KEYS = ['x', 'z', 'fx', 'fz', 'vx', 'vz', 'st', 't', 'dur', 'move', 'slow', 'zone', 'rocked', 'sta']
+const KEYS = ['x', 'z', 'fx', 'fz', 'vx', 'vz', 'st', 't', 'dur', 'move', 'hit', 'slow', 'zone', 'rocked', 'sta']
 const blank = () => Object.fromEntries(KEYS.map((k) => [k, 0]))
 
 export class Recorder {

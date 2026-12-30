@@ -274,6 +274,11 @@ export class Fighter {
       this.smooth.lerpBetween(this.smooth, this.hurtPose, 0.55)
       this.integrate(0.035)
     }
+    if (frozen && v) {
+      // Only the pose is held. The place always follows the rules, so nobody jumps afterwards.
+      this.x = v.x
+      this.z = v.z
+    }
     if (!frozen) {
       if (v) this.fromState(v, dt, foe)
       else this.fromScript(dt)
@@ -306,7 +311,7 @@ export class Fighter {
       const m = MOVES[v.move]
       const S = P.STRIKES[v.move]
       const W = Math.ceil(m.windup * v.slow)
-      const R = Math.ceil(m.recovery * v.slow)
+      const R = Math.ceil((v.hit === 2 ? m.whiff : m.recovery) * v.slow)
       const t = v.t
       let wind = 0
       if (t < W) {

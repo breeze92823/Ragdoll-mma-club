@@ -7,20 +7,21 @@ const KEYS = { Space: HEAD_KICK, KeyE: BODY_KICK, KeyQ: LEG_KICK, KeyJ: JAB, Key
 const held = new Set()
 export const touch = { x: 0, y: 0, block: 0 }
 let active = false
-let press = 0
-let pressAge = 0
+// Presses wait here for the next tick, so two buttons hit together both count.
+const QUEUE = 3
+const presses = []
 const listeners = new Set()
 
 export const onStrikePress = (fn) => (listeners.add(fn), () => listeners.delete(fn))
 export function strike(code) {
   if (!active) return
-  press = code
-  pressAge = 0
+  if (presses.length === QUEUE) presses.pop()
+  presses.push(code)
   for (const fn of listeners) fn(code)
 }
 export function setFightControls(on) {
   active = on
-  press = 0
+  presses.length = 0
   held.clear()
   touch.x = touch.y = touch.block = 0
 }
@@ -63,7 +64,5 @@ export function readInput(cameraAngle) {
   const block = held.has('KeyC') || touch.block === 2 ? 2 : held.has('ShiftLeft') || held.has('ShiftRight') || touch.block === 1 ? 1 : 0
   const s = Math.sin(cameraAngle)
   const c = Math.cos(cameraAngle)
-  const p = press
-  press = 0
-  return packInput(x * c - y * s, -x * s - y * c, block, p)
+  return packInput(x * c - y * s, -x * s - y * c, block, presses.shift() ?? 0)
 }

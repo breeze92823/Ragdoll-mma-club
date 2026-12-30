@@ -15,7 +15,7 @@ Priorities when they conflict: **fight feel, then frame rate, then everything el
 - **30 ticks per second**, all times stored in ticks. Any randomness comes from a seed inside `state`, so the same inputs always give the same fight (needed for replays, tests and prediction).
 - `events` (`hit`, `blocked`, `perfectBlock`, `counter`, `whiff`, `rocked`, `guardBreak`, `knockdown`, `getUp`, `ko`, `roundEnd`...) are the only thing the picture and sound react to. Offline and online play therefore look the same.
 - Fighters are points on the cage floor that always face each other. Reach is a fixed number per move, **never** read from the avatar, so long arms and tiny heads change nothing.
-- Hit freeze and slow motion exist only in the renderer. They never pause a tick.
+- Hit freeze is part of the rules since the Stage 1 control update (`state.stop`): both fighters and the clock hold for 1 to 4 ticks, on the server too, while presses are still heard. Slow motion exists only in the renderer.
 
 Starting move table (1 tick = 33 ms):
 

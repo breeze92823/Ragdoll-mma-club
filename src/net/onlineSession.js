@@ -83,11 +83,15 @@ export class OnlineSession extends Interpolated {
     const foe = NO_INPUT
     return this.me === 0 ? step(s, input, foe) : step(s, foe, input)
   }
+  // Ticks to carry the newest snapshot forward: none while a hit freeze holds both fighters.
+  ahead(alpha = 0) {
+    return Math.max(0, Math.min(4, this.since + alpha) - this.state.stop)
+  }
   where(i) {
     const own = !this.spectator && i === this.me
     const f = (own ? this.mine : this.state).f[i]
     if (own) return { x: f.x, z: f.z }
-    const t = Math.min(4, this.since) * TICK
+    const t = this.ahead() * TICK
     return { x: f.x + (f.vx + f.kx) * t, z: f.z + (f.vz + f.kz) * t }
   }
 
@@ -136,13 +140,12 @@ export class OnlineSession extends Interpolated {
     if (!own) {
       const f = this.state.f[i]
       const at = this.where(i)
-      const ahead = Math.min(4, this.since + this.alpha)
-      Object.assign(v, { x: at.x, z: at.z, fx: f.fx, fz: f.fz, vx: f.vx, vz: f.vz, st: f.st, move: f.move, slow: f.slow, zone: f.zone, dur: f.dur, rocked: f.rocked, sta: f.sta })
-      v.t = f.t + ahead
+      Object.assign(v, { x: at.x, z: at.z, fx: f.fx, fz: f.fz, vx: f.vx, vz: f.vz, st: f.st, move: f.move, hit: f.hit, slow: f.slow, zone: f.zone, dur: f.dur, rocked: f.rocked, sta: f.sta })
+      v.t = f.t + this.ahead(this.alpha)
     } else {
       // Whether I am hurt, down or out is only ever the server's word.
       const f = this.state.f[i]
-      if (f.st >= HURT && v.st !== ATTACK) Object.assign(v, { st: f.st, t: f.t + Math.min(4, this.since + this.alpha), dur: f.dur })
+      if (f.st >= HURT && v.st !== ATTACK) Object.assign(v, { st: f.st, t: f.t + this.ahead(this.alpha), dur: f.dur })
       v.rocked = f.rocked
     }
     v.x += this.err[i].x
